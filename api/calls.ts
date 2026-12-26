@@ -6,7 +6,7 @@ import { isApp, newRepository, onGitHub } from './apps.ts'
 import { alarm } from './clock.ts'
 import { costLine, mayCreate, newApp, startsWith } from './create.ts'
 import { dayIn, numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
-import { agreed, mustAnswer, somebodyElse, toGoLive, whoIsAsked, whoSaysYes } from './halt.ts'
+import { agreed, buddyOf, mustAnswer, somebodyElse, toGoLive, whoIsAsked, whoSaysYes } from './halt.ts'
 import { mayStart, missed, target, whereBack } from './orders.ts'
 import { BEFORE } from './ends.ts'
 import { budgetLeft } from './goals.ts'
@@ -222,7 +222,7 @@ async function exception(call: Call): Promise<Answer> {
 }
 async function team(call: Call): Promise<Answer> {
   const { org, who } = call, ask = readTeam(org, call.body, who.name), waits = 'a yes from Security', invented = !!org.people.get(who.name)?.invented
-  return begin(call, { ask: 'team', team: ask.name, reason: why(call.body), what: ask, steps: steps('team')({ ...ask, waits, invented }), usually: '1 working day', yes: true, would: [`the team ${ask.name}, with ${list(Object.keys(ask.members).map(called))}`, `a wiki at team-${ask.name}`, `a budget of ${ask.budget}`, `needs ${waits}`] })
+  return begin(call, { ask: 'team', team: ask.name, reason: why(call.body), what: ask, steps: steps('team')({ ...ask, waits, invented }), usually: '1 working day', yes: true, would: [`the team ${ask.name}, with ${list(Object.keys(ask.members).map(called))}`, `a wiki at team-${ask.name}`, `a budget of ${ask.budget}`, ...(org.teams.has(ask.buddy) ? [] : [`Platform stands in until there is a team ${ask.buddy}`]), `needs ${waits}`] })
 }
 /** Ends a team that owns nothing any more. Its name is never given again, so the line of its wiki stays. */
 async function endTeam(call: Call): Promise<Answer> {
@@ -231,11 +231,11 @@ async function endTeam(call: Call): Promise<Answer> {
   if (['platform', 'security'].includes(team)) throw limit(`${called(team)} can't end. Without it nobody could say yes any more`, '/no/not-your-role/')
   const owns = [...org.owned].filter(([name, line]) => line.team === team && !line.retired && name !== wiki).map(([name]) => name), other = [...org.teams.values()]
   const buddies = other.filter(one => one.buddy === team).map(one => one.name), alone = Object.keys(org.teams.get(team)!.members).filter(name => org.accounts.has(name) && !other.some(one => one.name !== team && one.members[name]))
-  if (owns.length) throw limit(`Not yet: ${called(team)} still owns ${list(owns)}. Give ${owns.length > 1 ? 'them' : 'it'} to another team first`, '/no/still-called/', { fix: owns.some(isApp) ? `pave app move ${owns.find(isApp)} --team ${org.teams.get(team)!.buddy ?? 'platform'}` : `change the line of ${owns[0]} in repositories.yaml of company-org` })
+  if (owns.length) throw limit(`Not yet: ${called(team)} still owns ${list(owns)}. Give ${owns.length > 1 ? 'them' : 'it'} to another team first`, '/no/still-called/', { fix: owns.some(isApp) ? `pave app move ${owns.find(isApp)} --team ${buddyOf(org, team)}` : `change the line of ${owns[0]} in repositories.yaml of company-org` })
   if (buddies.length) throw limit(`Not yet: ${list(buddies.map(called))} ${buddies.length > 1 ? 'have' : 'has'} ${called(team)} as the buddy. Write another one into the file of that team first`, '/no/still-called/')
   if (alone.length) throw limit(`Not yet: ${list(alone.map(name => short(org, name)))} would be in no team. Say first where they go`, '/no/still-called/')
   // The buddy team agrees to the end of the file, and Security to the line of the wiki.
-  const waits = `a yes from Security and from an approver of ${called(org.teams.get(team)!.buddy ?? 'platform')}`
+  const waits = `a yes from Security and from an approver of ${called(buddyOf(org, team))}`
   return begin(call, { ask: 'end-team', team, reason: why(call.body), what: {}, steps: steps('end-team')({ waits }), usually: '1 working day', yes: true, would: ['the team ends, and its wiki can only be read', `needs ${waits}`] })
 }
 async function people(call: Call): Promise<Answer> {

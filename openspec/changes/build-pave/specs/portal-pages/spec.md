@@ -6,7 +6,7 @@ What people see in the portal: apps, teams, a map, our images.
 ## ADDED Requirements
 
 ### Requirement: Every app has a page from its first minute
-Pave SHALL give each new app a page with its overview and the tabs Cost, Objectives, Releases, Security and Why, beside OpenRiti's Deploy, Logs, Metrics and Traces, which change nothing. A card with nothing yet says what it waits for.
+Pave SHALL give each new app a page with its overview and the tabs Deploy, Cost, Objectives, Releases, Security and Why, beside OpenRiti's Logs, Metrics and Traces, which change nothing. A card with nothing yet says what it waits for.
 
 #### Scenario: refunds is eight minutes old
 - **WHEN** Leila opens the page of refunds

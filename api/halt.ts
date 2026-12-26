@@ -43,15 +43,17 @@ export function mustAnswer(pave: Pave, app: string): void {
   if (Date.now() - (pave.good.get('approval') ?? pave.began) > SILENT) throw ours(`The approval machine does not answer. Platform is on it. Going back still works: pave release rollback ${app}`)
 }
 
+/** The team that steps in. Platform does it for a buddy team that does not exist yet (`buddyOf` in security-guardrails/approval/judge.ts). */
+export const buddyOf = (org: Org, team: string): string => { const buddy = org.teams.get(team)?.buddy; return buddy && org.teams.has(buddy) ? buddy : 'platform' }
 /** For a look, a secret or one more run it is enough that somebody else who works on the code agrees: in the team, or in its buddy team (`other` in security-guardrails/approval/asks.ts). */
-function others(org: Org, team: string, but: string): { own: string[]; buddy?: string; theirs: string[] } {
-  const work = (of = ''): string[] => Object.entries(org.teams.get(of)?.members ?? {}).filter(([name, { role, away }]) => name !== but && !away && !org.people.get(name)?.away && ['engineer', 'approver', of].includes(role)).map(([name]) => name)
-  const buddy = org.teams.get(team)?.buddy
+function others(org: Org, team: string, but: string): { own: string[]; buddy: string; theirs: string[] } {
+  const work = (of: string): string[] => Object.entries(org.teams.get(of)?.members ?? {}).filter(([name, { role, away }]) => name !== but && !away && !org.people.get(name)?.away && ['engineer', 'approver', of].includes(role)).map(([name]) => name)
+  const buddy = buddyOf(org, team)
   return { own: work(team), buddy, theirs: work(buddy) }
 }
 /** Who is asked to put something live. An approver may do that alone, also after asking for it, because somebody else read each change by then (`live` in security-guardrails/approval/judge.ts). */
 export function whoIsAsked(org: Org, team: string, me?: string): string[] {
-  const own = approversOf(org, team), names = own.length > 0 ? own : approversOf(org, org.teams.get(team)?.buddy ?? 'platform')
+  const own = approversOf(org, team), names = own.length > 0 ? own : approversOf(org, buddyOf(org, team))
   return [...(me && names.includes(me) ? ['you'] : []), ...names.filter(name => name !== me).map(firstName)]
 }
 /** "a yes from Marta or Ravi" in the record, and "a yes from you or Ravi" for Marta. */
@@ -59,7 +61,7 @@ export const toGoLive = (org: Org, team: string, me?: string): string => `a yes 
 /** "a yes from Leila or Owen, or from somebody in Settlement". In a team of one: "a yes from Leila or Owen of Checkout". */
 export const somebodyElse = (org: Org, team: string, but: string): string => {
   const { own, buddy, theirs } = others(org, team, but), names = (some: string[]) => list(some.map(firstName), 'or')
-  return `a yes from ${[...(own.length ? [names(own)] : []), ...(theirs.length ? [own.length ? `somebody in ${called(buddy!)}` : `${names(theirs)} of ${called(buddy!)}`] : [])].join(', or from ') || `somebody else in ${called(team)}`}`
+  return `a yes from ${[...(own.length ? [names(own)] : []), ...(theirs.length ? [own.length ? `somebody in ${called(buddy)}` : `${names(theirs)} of ${called(buddy)}`] : [])].join(', or from ') || `somebody else in ${called(team)}`}`
 }
 /** Who finds it under "Waits for you": the team itself, and the buddy team only when nobody else is there. */
 export const askedFor = (org: Org, team: string, but: string): string[] => { const { own, theirs } = others(org, team, but); return own.length ? own : theirs }

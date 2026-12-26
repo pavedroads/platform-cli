@@ -183,6 +183,16 @@ test('A team that owns nothing any more ends: its file goes, its wiki stays with
   assert.match((await w.call(program, 'leila-haddad', 'POST', '/v1/teams', { name: 'merchants', purpose: 'Something new', buddy: 'checkout' })).body.message, /There is a team merchants already/)
 })
 
+test('The first team of a company names a buddy team that is not there yet, and Platform stands in for it', async t => {
+  const { w, program, ended } = await scene(t), make = (plan: string, buddy = 'treasury') => w.call(program, 'leila-haddad', 'POST', `/v1/teams${plan}`, { name: 'lending', purpose: 'Lends money to small businesses', buddy })
+  assert.deepEqual((await make('?plan=yes')).body.would, ['the team lending, with Leila Haddad', 'a wiki at team-lending', 'a budget of £400 a month', 'Platform stands in until there is a team treasury', 'needs a yes from Security'])
+  assert.equal((await make('?plan=yes', 'lending')).body.message, "A team can't be its own buddy.")
+  assert.equal(await ended((await make('')).body.record), 'done')
+  assert.equal(parse(w.github.file('company-org', 'teams/lending.yaml')!).buddy, 'treasury')
+  fits(w, 'company-org', 'teams/lending.yaml')
+  assert.equal((await w.call(program, 'leila-haddad', 'POST', '/v1/teams/lending/retire?plan=yes', { reason: 'Nobody lends any more' })).body.would.at(-1), 'needs a yes from Security and from an approver of Platform')
+})
+
 test('Leila takes an ask back: it ends at once, its request is closed, and nobody else can do that', async t => {
   const { w, program, ended } = await scene(t), back = (who: string, record: string, plan = '') => w.call(program, who, 'POST', `/v1/records/${record}/take-back${plan}`, {})
   const ask = { partner: 'card-processor', app: 'refunds', reason: 'Give the money back', sends: ['amount'] }, { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/partners', ask)

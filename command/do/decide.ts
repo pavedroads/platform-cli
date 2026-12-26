@@ -45,7 +45,7 @@ export function addressesIn(typed: string): Record<string, string[]> {
   const found: Record<string, string[]> = {}
   for (const piece of typed.split(/[\s,]+/).filter(Boolean)) {
     const [, place = '', name = ''] = /^([a-z]+)=(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/?$/i.exec(piece) ?? []
-    if (!(places as readonly string[]).includes(place)) throw yours(`${piece} is not a place with an address.`, `A place is ${list(places, 'or')}. For example: --address staging=test.bank.example --address production=api.bank.example`);
+    if (!(places as readonly string[]).includes(place)) throw yours(`${piece} is not an environment with an address.`, `An environment is ${list(places, 'or')}. For example: --address staging=test.bank.example --address production=api.bank.example`);
     (found[place] ??= []).push(name.toLowerCase())
   }
   return found

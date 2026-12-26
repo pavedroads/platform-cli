@@ -27,7 +27,7 @@ export async function set(input: Input): Promise<Output> {
   // The value is sealed for the app under its own name, also when somebody types the name of its repository.
   const [app, name] = second === undefined ? [appName(undefined, 'pave secret set refunds/CARD_PROCESSOR_KEY'), first] : [ownName(first), second]
   if (!name) throw yours('Which secret?', 'The app and the name from app.yaml: pave secret set refunds/CARD_PROCESSOR_KEY --env staging')
-  const environment = await need(input, 'env', 'Which place?', places)
+  const environment = await need(input, 'env', 'Which environment?', places)
   const { secrets } = await get<Secrets>(`/v1/secrets?app=${app}`)
   const names = [...new Set(secrets.map(s => s.name))], who = secrets.filter(s => s.name === name).map(s => s.component)
   if (!who.length) {

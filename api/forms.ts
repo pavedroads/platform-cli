@@ -96,7 +96,8 @@ export function readTeam(org: Org, body: any, person: string): NewTeam {
   if (name.length > 15) throw wrong('A team has a name of at most 15 letters, because its wiki is called team- and that name')
   if (org.teams.has(name) || org.owned.has(`team-${name}`)) throw wrong(`There is a team ${name} already`, '/no/name-is-taken/')
   const buddy = named(body.buddy, 'The buddy'), lead = body.lead === undefined ? person : named(body.lead, 'The lead', PERSON), members: Record<string, string> = { [lead]: 'approver', ...body.members }
-  if (!org.teams.has(buddy)) throw wrong(`There is no team ${buddy} to be the buddy`)
+  // The buddy team may come later: until then Platform stands in (company-specs/team-file).
+  if (buddy === name) throw wrong("A team can't be its own buddy")
   for (const [who, role] of Object.entries(members)) if (!PERSON.test(who) || !['engineer', 'approver', 'product'].includes(role)) throw wrong(`${who} needs a role: engineer, approver or product`)
   return { name, purpose: sentence(body.purpose, 'what the team is for'), lead, buddy, budget, members }
 }

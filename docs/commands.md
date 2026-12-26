@@ -120,7 +120,7 @@ pave app logs refunds --env staging --since 15m --text error
 | | |
 |---|---|
 | `app` | the app, or one part of it: payouts/payout-file |
-| `--env PLACE` | which place. Without it: production, or the last place where it runs. One of: development, staging, production |
+| `--env ENVIRONMENT` | which environment. Without it: production, or the last one where it runs. One of: development, staging, production |
 | `--component NAME` | only this one |
 | `--since TIME` | such as 15m, 2h or 1d. Without it: the last hour |
 | `--text WORD` | only lines with this word |
@@ -137,7 +137,7 @@ pave app open refunds --env development
 | | |
 |---|---|
 | `app` | the app. Leave it out in its own folder |
-| `--env PLACE` | open the app itself in this place. One of: development, staging, production |
+| `--env ENVIRONMENT` | open the app itself in this environment. One of: development, staging, production |
 
 ### pave app start
 
@@ -151,7 +151,7 @@ pave app start payouts/payout-file --env staging
 | | |
 |---|---|
 | `app` | the app and its job: payouts/payout-file |
-| `--env PLACE` | which place. Without it: production. One of: development, staging, production |
+| `--env ENVIRONMENT` | which environment. Without it: production. One of: development, staging, production |
 
 ### pave app pause
 
@@ -164,7 +164,7 @@ pave app pause payouts/payout-file --reason "The bank asks us to wait"
 | | |
 |---|---|
 | `app` | the app, or one part of it: payouts/payout-file |
-| `--env PLACE` | which place. Without it: production. One of: development, staging, production |
+| `--env ENVIRONMENT` | which environment. Without it: production. One of: development, staging, production |
 
 ### pave app resume
 
@@ -177,7 +177,7 @@ pave app resume payouts/payout-file
 | | |
 |---|---|
 | `app` | the app, or the part that was paused |
-| `--env PLACE` | which place. Without it: production. One of: development, staging, production |
+| `--env ENVIRONMENT` | which environment. Without it: production. One of: development, staging, production |
 
 ### pave app move
 
@@ -278,7 +278,7 @@ pave partner request new-bank --app payouts --reason "A second bank for the day 
 | `--sends DATA` | what data leaves us, with commas between |
 | `--answers` | they may call our app back, such as to say how a payment ended |
 | `--purpose TEXT` | only for a new partner: what they do for us |
-| `--address PLACE=NAME` | only for a new partner: where we reach them, once for each place |
+| `--address ENVIRONMENT=NAME` | only for a new partner: where we reach them, once for each environment |
 
 ### pave exception request
 
@@ -306,7 +306,7 @@ pave access request refunds --reason "INC-209, stuck refunds"
 | | |
 |---|---|
 | `app` | the app. Leave it out in its own folder |
-| `--env PLACE` | Without it: production. One of: development, staging, production |
+| `--env ENVIRONMENT` | Without it: production. One of: development, staging, production |
 | `--minutes MINUTES` | 5 to 60. Without it: 60 |
 
 ### pave approve
@@ -451,7 +451,7 @@ pave team retire merchants
 
 ### pave secret set
 
-Store a value. Nobody sees it again. You type the value and see nothing. It is sealed on this computer, and only the place it goes to can open it. A script gives the value through standard input, never on the command line. In production somebody else has to agree. For engineers and approvers.
+Store a value. Nobody sees it again. You type the value and see nothing. It is sealed on this computer, and only the environment it goes to can open it. A script gives the value through standard input, never on the command line. In production somebody else has to agree. For engineers and approvers.
 
 ```sh
 pave secret set refunds/CARD_PROCESSOR_KEY --env staging
@@ -461,7 +461,7 @@ printf %s "$KEY" | pave secret set refunds/CARD_PROCESSOR_KEY --env staging
 | | |
 |---|---|
 | `secret` | the app and the name from app.yaml: refunds/CARD_PROCESSOR_KEY |
-| `--env PLACE` | which place. One of: development, staging, production |
+| `--env ENVIRONMENT` | which environment. One of: development, staging, production |
 | `--component NAME` | needed only when several components list this name |
 
 ### pave secret list
@@ -573,7 +573,7 @@ pave why R-1077
 | | |
 |---|---|
 | `thing` | an app, a part of it or a run record: refunds, refunds/db, R-1077 |
-| `--env PLACE` | Without it: production. One of: development, staging, production |
+| `--env ENVIRONMENT` | Without it: production. One of: development, staging, production |
 
 ### pave completion
 
