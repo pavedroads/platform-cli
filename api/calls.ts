@@ -234,7 +234,9 @@ async function endTeam(call: Call): Promise<Answer> {
   if (owns.length) throw limit(`Not yet: ${called(team)} still owns ${list(owns)}. Give ${owns.length > 1 ? 'them' : 'it'} to another team first`, '/no/still-called/', { fix: owns.some(isApp) ? `pave app move ${owns.find(isApp)} --team ${org.teams.get(team)!.buddy ?? 'platform'}` : `change the line of ${owns[0]} in repositories.yaml of company-org` })
   if (buddies.length) throw limit(`Not yet: ${list(buddies.map(called))} ${buddies.length > 1 ? 'have' : 'has'} ${called(team)} as the buddy. Write another one into the file of that team first`, '/no/still-called/')
   if (alone.length) throw limit(`Not yet: ${list(alone.map(name => short(org, name)))} would be in no team. Say first where they go`, '/no/still-called/')
-  return begin(call, { ask: 'end-team', team, reason: why(call.body), what: {}, steps: steps('end-team')({ waits: 'a yes from Security' }), usually: '1 working day', yes: true, would: ['the team ends, and its wiki can only be read', 'needs a yes from Security'] })
+  // The buddy team agrees to the end of the file, and Security to the line of the wiki.
+  const waits = `a yes from Security and from an approver of ${called(org.teams.get(team)!.buddy ?? 'platform')}`
+  return begin(call, { ask: 'end-team', team, reason: why(call.body), what: {}, steps: steps('end-team')({ waits }), usually: '1 working day', yes: true, would: ['the team ends, and its wiki can only be read', `needs ${waits}`] })
 }
 async function people(call: Call): Promise<Answer> {
   const { pave, org, who } = call, team = nameOfTeam(org, call.params[0]), ask = readMember(org, team, call.body), self = ask.person === who.name

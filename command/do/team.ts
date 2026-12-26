@@ -2,7 +2,7 @@
 import { addressOf, github } from '../address.ts'
 import type { Input, Output } from '../commands.ts'
 import { yours } from '../ends.ts'
-import { get } from '../pave.ts'
+import { change, get } from '../pave.ts'
 import { dayToCome, need } from '../questions.ts'
 import { bold, columns, dim, pounds, title, yellow } from '../say.ts'
 import { login, signedIn } from '../sign-in.ts'
@@ -15,9 +15,11 @@ export async function create(input: Input): Promise<Output> {
   if (!team) throw yours('What is its name?', 'For example: pave team create merchants --buddy checkout')
   const buddy = await need(input, 'buddy', 'Which team reads for you while you are alone?')
   const purpose = await need(input, 'purpose', 'What is the team for?')
-  return asked(input, '/v1/teams', { name: team, buddy, purpose, reason: input.flags.reason }, {
-    again: again(team), now: said => (said.would ?? []).map((step: string) => `+ ${step}`),
-    done: () => [`${title(team)} is ready. You lead it.`, `Its board: pave team open ${team}. Its wiki: pave team open ${team} --wiki`],
+  const ask = { name: team, buddy, purpose, reason: input.flags.reason }
+  // What comes with a team is in the plan alone, so it is read first.
+  if (!input.plan) for (const step of (await change<{ would: string[] }>('/v1/teams', ask, { plan: true })).body.would) input.say(`+ ${step}`)
+  return asked(input, '/v1/teams', ask, {
+    again: again(team), done: () => [`${title(team)} is ready. You lead it.`, `Its board: pave team open ${team}. Its wiki: pave team open ${team} --wiki`],
   })
 }
 

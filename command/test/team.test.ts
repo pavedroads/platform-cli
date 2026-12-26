@@ -14,6 +14,9 @@ test('Ines begins alone', async t => {
   const ran = await pave('team create merchants --buddy checkout --purpose "Looks after our merchants" --wait')
   assert.equal(ran.exit, 0)
   assert.deepEqual(it.asked.at(-1)?.method === 'POST' ? it.asked.at(-1)?.body : it.asked.findLast(ask => ask.method === 'POST')?.body, { name: 'merchants', buddy: 'checkout', purpose: 'Looks after our merchants' })
+  const steps = (said: string) => said.split('\n').filter(line => line.startsWith('+ '))
+  assert.ok(steps(plan.out).length)
+  assert.deepEqual(steps(ran.out + '\n' + ran.err), steps(plan.out), 'without --plan too, Ines reads what comes with the team')
   assert.match(ran.out, /Merchants is ready\. You lead it\.\nIts board: pave team open merchants\. Its wiki: pave team open merchants --wiki$/)
 })
 
