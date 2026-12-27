@@ -10,8 +10,8 @@ export type Alarm = { at: string; what: string; incident: string; over?: string;
 /** The alarms of one repository, the newest first. Whoever has no number yet gets one now: the same issue always gets the same. */
 export async function alarmsOf(pave: Pave, repository: string, team: string): Promise<Alarm[]> {
   const { data } = await pave.github.with(repository, { issues: 'read' }).news('/issues?labels=alarm&state=all&per_page=30') as { data: Issue[] | undefined }
-  // Anybody may write an issue. Only these two ring.
-  const ours = (data ?? []).filter(one => !one.pull_request && (isRobot(one.user, 'pave-approval') || (isRobot(one.user, 'pave') && NUMBER.test(one.body ?? ''))))
+  // Anybody may write an issue. Only these ring: the ones of the program outside, those that Pave opened with a number, and the one from GitHub itself when nobody looks from outside (`approval/nobody-looks.ts`).
+  const ours = (data ?? []).filter(one => !one.pull_request && (isRobot(one.user, 'pave-approval') || (isRobot(one.user, 'pave') && NUMBER.test(one.body ?? '')) || (isRobot(one.user, 'github-actions') && one.body?.includes('<!-- pave-outside nobody looks -->'))))
   const all = await Promise.all(ours.map(async one => {
     const what = one.title.replace(/^Alarm: /, ''), app = (await pave.org()).owned.has(repository) && repository !== 'platform-clusters' ? repository : undefined, about = { repository, issue: one.number }
     const incident = NUMBER.exec(one.body ?? '')?.[1] ?? (await pave.records.begin({
