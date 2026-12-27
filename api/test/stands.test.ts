@@ -11,7 +11,7 @@ import { cellOf, cellText, readApp } from '../cell.ts'
 import { nameOf } from '../maps.ts'
 import { clock, runsNow } from '../stands.ts'
 import { StandInStore } from './figures-store.ts'
-import { appFile, world } from './world.ts'
+import { appFile, putOff, world } from './world.ts'
 
 const image = (letter: string) => `sha256:${letter.repeat(64)}`, MINUTE = 60_000
 const count = (all: number, bad: number, slow = 0.1) => ({ all, bad, slow })
@@ -211,7 +211,7 @@ test('How a release goes: since when it has its calls, how both versions do, and
   t.after(() => store.close())
   s.wish(s.v100); for (const minutes of [0, 0, 11, 0]) s.look({}, minutes)
   s.wish(s.v110); for (const minutes of [0, 0, 0, 0, 4]) s.look({}, minutes)          // its time begins when everything is up
-  const { record } = await s.program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.1.0', image: image('b'), commit: s.w.github.main('product-api-refunds').sha }, caller: 'leila-haddad', key: 'k', steps: [{ name: 'calls', input: {} }] } as any)
+  const { record } = await s.program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.1.0', image: image('b'), commit: s.w.github.main('product-api-refunds').sha }, caller: 'leila-haddad', key: 'k', steps: [{ name: 'calls', input: {} }], also: putOff() } as any)
   const map = () => s.w.kube.maps.get(nameOf('refunds', 'production'))!.data, state = (): State => JSON.parse(map().state!), at = (minutes: number) => clock(Date.parse(state().since) + minutes * MINUTE)
   const next = async (): Promise<string> => {
     await sql`update steps set state = 'waiting', not_before = now() + interval '1 hour', result = ${sql.json({ for: JSON.parse(map().says!).text })} where record = ${record}`

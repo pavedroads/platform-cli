@@ -134,6 +134,12 @@ export async function world(t: TestContext) {
 export type World = Awaited<ReturnType<typeof world>>
 export type Life = { port: number; kills: number; kill: () => void }
 
+/** For `also` of an ask: its steps wait an hour. They are written down and put off in one moment, so the Pave that runs beside the test never takes one. */
+export const putOff = (said?: object) => async (sql: any, record: string): Promise<void> => {
+  await sql`update steps set not_before = now() + interval '1 hour' where record = ${record}`
+  if (said) await sql`update steps set result = ${sql.json(said)} where record = ${record}`
+}
+
 /** Behind it every app answers its /health, unless the test says that it does not. */
 async function door() {
   const { createServer } = await import('node:http'), ill = new Set<string>(), asked: string[] = []
