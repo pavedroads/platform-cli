@@ -13,7 +13,7 @@ Pave SHALL give each new app a page with its overview and the tabs Deploy, Cost,
 - **THEN** they see it running in development, and on the card for calls "waits for the first call"
 
 ### Requirement: The overview answers the first questions
-The overview, and `pave app status` in short, SHALL show which version runs where, whether the app keeps its promise over 30 days, calls a minute, its parts, its cost, its last change, what Porthos says, and each partner's calls, failures and cost. It links runbook and code.
+The overview, and `pave app status` in short, SHALL show which version runs where, whether the app keeps its promise over 30 days, calls a minute, its parts, its cost, its last change, what our scanner says, and each partner's calls, failures and cost. It links runbook and code.
 
 #### Scenario: Owen looks at refunds
 - **WHEN** Owen opens refunds in the morning

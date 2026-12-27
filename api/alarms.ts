@@ -1,5 +1,5 @@
 // The program outside (`approval/outside.ts` in `security-guardrails`) opens an issue for every alarm, also while Pave is off. Here each one gets its number and its record.
-import { isRobot } from '@pavedroads/specs/words'
+import { isRobot } from '@pavedroads/company-specs/words'
 import type { Pave } from './pave.ts'
 import type { Handler } from './steps.ts'
 
@@ -11,11 +11,11 @@ export type Alarm = { at: string; what: string; incident: string; over?: string;
 export async function alarmsOf(pave: Pave, repository: string, team: string): Promise<Alarm[]> {
   const { data } = await pave.github.with(repository, { issues: 'read' }).news('/issues?labels=alarm&state=all&per_page=30') as { data: Issue[] | undefined }
   // Anybody may write an issue. Only these ring: the ones of the program outside, those that Pave opened with a number, and the one from GitHub itself when nobody looks from outside (`approval/nobody-looks.ts`).
-  const ours = (data ?? []).filter(one => !one.pull_request && (isRobot(one.user, 'pave-approval') || (isRobot(one.user, 'pave') && NUMBER.test(one.body ?? '')) || (isRobot(one.user, 'github-actions') && one.body?.includes('<!-- pave-outside nobody looks -->'))))
+  const ours = (data ?? []).filter(one => !one.pull_request && (isRobot(one.user, 'approval') || (isRobot(one.user, 'platform') && NUMBER.test(one.body ?? '')) || (isRobot(one.user, 'github-actions') && one.body?.includes('<!-- pave-outside nobody looks -->'))))
   const all = await Promise.all(ours.map(async one => {
     const what = one.title.replace(/^Alarm: /, ''), app = (await pave.org()).owned.has(repository) && repository !== 'platform-clusters' ? repository : undefined, about = { repository, issue: one.number }
     const incident = NUMBER.exec(one.body ?? '')?.[1] ?? (await pave.records.begin({
-      prefix: 'INC', ask: 'alarm', app, team, person: 'pave-approval', what: { text: what, ...about, since: one.created_at }, caller: 'pave-approval', key: `alarm ${repository}#${one.number}`,
+      prefix: 'INC', ask: 'alarm', app, team, person: 'approval', what: { text: what, ...about, since: one.created_at }, caller: 'approval', key: `alarm ${repository}#${one.number}`,
       steps: [{ name: 'alarm-number', input: about }, { name: 'alarm-closed', input: about }],
     })).record
     return { at: one.created_at, what, incident, ...(one.state === 'closed' && one.closed_at ? { over: one.closed_at } : {}), page: one.html_url }

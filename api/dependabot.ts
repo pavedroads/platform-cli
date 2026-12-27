@@ -97,7 +97,7 @@ export const looksAtCopies = (pave: Pave): (() => Promise<void>) => { const copi
 export function dependabotSteps(pave: Pave): Record<string, Handler> {
   const copy: Handler = async job => {
     const { repository, text } = job.input, turn = await bring(pave.github, job, {
-      repository, title: 'Say where Dependabot looks for new versions', waits: 'the check of pave-approval', files: async () => ({ [COPY]: text }),
+      repository, title: 'Say where Dependabot looks for new versions', waits: 'the check of the approval service', files: async () => ({ [COPY]: text }),
       text: [`Dependabot looks here for new versions of ${(parse(text).updates as Block[]).map(block => block['package-ecosystem']).join(', ')}.`, '', `This is a copy. Where it looks and when stands in \`${OURS}\` of \`company-org\`, for all repositories in one place.`],
     })
     if ('done' in turn) job.say('pave', 'copied', { repository, ...turn.done })

@@ -1,12 +1,12 @@
 // The morning list of a team: open alarms, messages put aside, findings with their last day, updates that wait, and what merged by itself since the morning before.
 // It is worked out when somebody opens the page, so it is there at nine, it is never done twice, and what is settled is gone from it.
-import { isRobot } from '@pavedroads/specs/words'
+import { isRobot } from '@pavedroads/company-specs/words'
 import { alarmsOf } from './alarms.ts'
 import { dueBetween } from './clock.ts'
 import { isMissing } from './github.ts'
 import { doesOf } from './goals.ts'
 import type { Pave } from './pave.ts'
-import { findingsFor, findingsOf, inWords, type Open } from './porthos.ts'
+import { findingsFor, findingsOf, inWords, type Open } from './scanner.ts'
 
 export type Line = { kind: 'alarm' | 'put-aside' | 'update' | 'finding' | 'merged'; what: string; app?: string; link?: string }
 const NINE = '0 9 * * 1-5', DAYS = 5 * 24 * 3600_000

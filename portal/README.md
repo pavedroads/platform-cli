@@ -4,7 +4,7 @@ One place to see every app: which version runs where, whether it keeps its promi
 
 It is OpenRiti's own portal, which is made with Backstage, with our pages in it. The catalogue, Logs, Metrics and Traces are OpenRiti's. All others are ours: the first page with what waits for you, the overview of an app, Deploy, Cost, Objectives, Releases, Security, Why, the pages for teams, the map, the run records, the images and Create.
 
-The portal decides nothing. Our pages ask Pave with the pass of the person who is signed in, and show what comes back. A button that needs a yes opens the page for approvals.
+The portal decides nothing. Our pages ask Pave with the pass of the person who is signed in, and show what comes back. A button that needs a yes opens the approval page.
 
 An app has one address that never changes, `/apps/NAME`. It works from the minute in which somebody asked for the app. As soon as the app runs somewhere, it leads to the page in OpenRiti's catalogue, which has all the tabs.
 
@@ -76,7 +76,7 @@ The portal and OpenRiti have to have the same version. The chart hands over its 
 
 **The list of packages.** `yarn.lock` is OpenRiti's own list, with what our package needs. In the one of v1.4.0-m.4, 57 packages have a serious known flaw, and our rule SEC-04 gives us 14 days from the day a mend exists. So `./try list` begins with OpenRiti's list, and in the place of a flawed package it takes a version without the flaw, wherever those who ask for it allow one: one that OpenRiti's list has already, or else the newest, and none that is younger than a week. Every other package stays at the version that OpenRiti chose, apart from what the mended ones need themselves.
 
-Do it with each new OpenRiti, and also in between, when Porthos finds a flaw in the image. Porthos looks every day, but it does not see what is built into the pages. This command does: it asks npm about the whole list. Dependabot can mend nothing here, because the `package.json` files that belong to the list come from OpenRiti's template.
+Do it with each new OpenRiti, and also in between, when our scanner finds a flaw in the image. The scanner looks every day, but it does not see what is built into the pages. This command does: it asks npm about the whole list. Dependabot can mend nothing here, because the `package.json` files that belong to the list come from OpenRiti's template.
 
 Sometimes `./try list` alone does not get there: those who ask for a package do not allow the version with the mend, or a package without a flaw of its own holds on to an old one that has one. A line in `resolutions` of `package.json` can bring it all the same, and `portal.patch` has three. Each is made for exactly what somebody asks for today, such as `^0.7.4`. Once they ask for something else, it does nothing any more: take it out then.
 

@@ -3,15 +3,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { parse } from 'yaml'
-import { checkFile } from '@pavedroads/specs/check'
+import { checkFile } from '@pavedroads/company-specs/check'
 import { withLine } from '../apps.ts'
 import { newApp, starter } from '../create.ts'
 import { untar } from '../org.ts'
-import { ARCHETYPES } from './company.ts'
+import { ARCHETYPES, older } from './company.ts'
 import { world, type World } from './world.ts'
 
 const refunds = { name: 'refunds', team: 'checkout', type: 'api', language: 'node', purpose: 'Gives a customer their money back', tier: 'critical', data: 'confidential' }
-const turn = (w: World) => () => { w.approve(); w.people(); w.deploy(); w.porthos() }
+const turn = (w: World) => () => { w.approve(); w.people(); w.deploy(); w.scanner() }
 
 test('refunds starts: one line in company-org, one commit of starter code, and it runs in development', async t => {
   const w = await world(t), program = await w.start()
@@ -27,7 +27,7 @@ test('refunds starts: one line in company-org, one commit of starter code, and i
   assert.deepEqual([...first.tree.keys()].sort(), ['.github/workflows/ci.yml', 'README.md', 'app.yaml', 'package.json', 'src/main.ts'])
   assert.deepEqual(parse(first.tree.get('app.yaml')!), { apiVersion: 'pavedroads.dev/v1', kind: 'App', name: 'refunds', owner: 'checkout', purpose: refunds.purpose, tier: 'critical', data: 'confidential', components: { api: { type: 'api' } } })
   assert.equal(repo.commits.get(first.parents[0]!)!.parents.length, 0, 'one commit after the first one of GitHub')
-  w.build('refunds', 'v1.0.0', { by: 'pavedroads-pave[bot]' })
+  w.build('refunds', 'v1.0.0', { by: 'pavedroads-platform[bot]' })
   await w.until('the ask ends', async () => (await program.pave.records.row('R-1001'))!.state === 'done', turn(w))
   const read = await w.call(program, 'leila-haddad', 'GET', '/v1/records/R-1001')
   assert.equal(read.body.address, 'http://refunds.development.pavedroads.localhost:7080')
@@ -51,7 +51,7 @@ test('A job opens no door, so nobody is sent to an address where nobody answers'
   const { body: { record, address } } = await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { ...refunds, name: 'nightly', type: 'job' })
   assert.equal(address, undefined)
   await w.until('the first files', () => w.github.repos.has('product-job-nightly') && w.github.file('product-job-nightly', 'app.yaml'), turn(w))
-  w.build('nightly', 'v1.0.0', { by: 'pavedroads-pave[bot]' })
+  w.build('nightly', 'v1.0.0', { by: 'pavedroads-platform[bot]' })
   await w.until('the ask ends', async () => (await program.pave.records.row(record))!.state === 'done', turn(w))
   assert.equal((await w.call(program, 'leila-haddad', 'GET', `/v1/records/${record}`)).body.address, undefined)
 })
@@ -62,7 +62,7 @@ test('Limits come first: a taken name, a clash, a wrong word, a full budget and 
   assert.deepEqual(await ask('leila-haddad', { name: 'old-app' }), [409, 'old-app belongs to Checkout. A name is never given twice.', '/no/name-is-taken/'])
   assert.deepEqual((await ask('leila-haddad', { name: 'payments-two' }))[0], 409)
   // An app's name is given once, whatever the type, and also the name that its repository had before.
-  w.github.commit('company-org', { 'repositories.yaml': w.github.file('company-org', 'repositories.yaml')!.replace('product-api-payments: checkout', 'product-api-payments: {team: checkout, was: app-api-payments}') })
+  w.github.commit('company-org', { 'repositories.yaml': w.github.file('company-org', 'repositories.yaml')!.replace('product-api-payments: checkout', `product-api-payments: {team: checkout, was: ${older('product-api-payments')[0]}}`) })
   for (const type of ['api', 'web', 'worker']) assert.deepEqual(await ask('leila-haddad', { name: 'payments', type }), [409, 'payments belongs to Checkout. A name is never given twice.', '/no/name-is-taken/'], type)
   assert.equal((await ask('leila-haddad', { type: 'custom' }))[1], 'The type custom, with a Dockerfile of your own, is not built yet. Until then an app begins with api, web, worker or job.')
   assert.deepEqual(await ask('leila-haddad', { name: 'a-name-that-is-far-too-long' }), [400, 'name: use lower case, digits and hyphens, at most 20.', '/no/not-a-word/'])
@@ -197,7 +197,7 @@ test('The files of a new app are those of platform-archetypes, letter for letter
   for (const [language, type] of [['node', 'api'], ['node', 'web'], ['node', 'worker'], ['node', 'job'], ['java', 'api'], ['java', 'worker'], ['java', 'job']]) for (const purpose of ['Works out what we charge', 'Works out "our" part: 1% # of each payment']) {
     const app = newApp({ ...refunds, name: 'fees', team: 'settlement', language, type, purpose }), made = starter(files, app)
     assert.deepEqual([...made].sort(), [...make({ name: 'fees', owner: 'settlement', purpose, tier: app.tier, data: app.data, language, type })].sort(), `${language} ${type}`)
-    assert.deepEqual(checkFile('fees/app.yaml', made.get('app.yaml')!).problems, [], `${language} ${type}`)
+    assert.deepEqual(checkFile(`product-${type}-fees/app.yaml`, made.get('app.yaml')!).problems, [], `${language} ${type}`)
   }
 })
 
@@ -206,7 +206,7 @@ test('starter code: the answers stand in the place of its words, and one new lin
   assert.deepEqual([...files.keys()].sort(), ['.github/workflows/ci.yml', 'app.yaml', 'package.json', 'src/main.ts'])
   assert.equal(files.get('src/main.ts'), "console.log('fees works')\n")
   assert.throws(() => starter(new Map(Object.entries(ARCHETYPES)), { ...refunds, language: 'java' } as any), /no start\/java/)
-  assert.equal(withLine('# ours\ncompany-org: security\n\npayments: checkout\nrefunds: checkout\n', 'payouts', 'settlement'), '# ours\ncompany-org: security\n\npayments: checkout\npayouts: settlement\nrefunds: checkout\n')
+  assert.equal(withLine('# ours\ncompany-org: security\n\nproduct-api-payments: checkout\nproduct-api-refunds: checkout\n', 'product-api-payouts', 'settlement'), '# ours\ncompany-org: security\n\nproduct-api-payments: checkout\nproduct-api-payouts: settlement\nproduct-api-refunds: checkout\n')
 })
 
 test('There is code under this name already: Pave says so before the name is used up', async t => {
@@ -229,7 +229,7 @@ test('Two teams take the same new name in the same second: one gets it, and the 
 
 const MERCHANTS = 'refunds belongs to Merchants. A name is never given twice', CHECKOUT = 'refunds belongs to Checkout. A name is never given twice'
 for (const [line, says] of [
-  ['product-api-refunds: merchants', MERCHANTS], ['product-web-refunds: merchants', MERCHANTS], ['refunds: merchants', MERCHANTS], ['product-web-refunds: checkout', CHECKOUT], ['product-api-refunds: checkout', undefined],
+  ['product-api-refunds: merchants', MERCHANTS], ['product-web-refunds: merchants', MERCHANTS], [`${older('product-api-refunds')[1]}: merchants`, MERCHANTS], ['product-web-refunds: checkout', CHECKOUT], ['product-api-refunds: checkout', undefined],
 ] as const) test(`Somebody else gets the name in between, and company-org says ${line}: ${says ? 'the ask of Checkout ends, and nothing goes into that repository' : 'that is the very line of Pave, so the ask goes on'}`, async t => {
   const w = await world(t), program = await w.start(), { records } = program.pave, name = line.split(':')[0]!, org = () => w.github.file('company-org', 'repositories.yaml')!, file = () => w.github.file(name, 'app.yaml')
   const { record } = (await w.call(program, 'leila-haddad', 'POST', '/v1/apps', refunds)).body, now = `${org()}${line}\n`

@@ -7,19 +7,19 @@ import { appFile } from './company.ts'
 import { world, type World } from './world.ts'
 
 const withRefunds = (w: World) => { w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` }); w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }) }
-const turn = (w: World) => () => { w.approve(); w.deploy(); w.porthos() }
+const turn = (w: World) => () => { w.approve(); w.deploy(); w.scanner() }
 const image = (w: World, environment: string) => parse(w.github.file('platform-deployments', `apps/refunds/${environment}.yaml`) ?? 'null')?.image
 
-test('Ready before anybody asks: development, staging, and then Porthos looks', async t => {
+test('Ready before anybody asks: development, staging, and then the scanner looks', async t => {
   const w = await world(t)
   withRefunds(w)
   const built = w.build('refunds'), { pave } = await w.start()
   const row = await w.until('the record ends', async () => (await pave.records.sql<any[]>`select * from records where ask = 'image' and state <> 'open'`)[0], turn(w))
   const said = await pave.records.entries(row.record)
   assert.deepEqual([row.state, row.app, row.team, row.person], ['done', 'refunds', 'checkout', 'a-real-account'], JSON.stringify(said.at(-1)))
-  assert.deepEqual(said.map(entry => entry.what), ['asked', 'proofs-count', 'asked-for-development', 'healthy', 'asked-for-staging', 'healthy', 'asked-porthos', 'ready', 'done'])
+  assert.deepEqual(said.map(entry => entry.what), ['asked', 'proofs-count', 'asked-for-development', 'healthy', 'asked-for-staging', 'healthy', 'asked-scanner', 'ready', 'done'])
   assert.deepEqual([image(w, 'development'), image(w, 'staging'), image(w, 'production')], [built.image, built.image, undefined])
-  assert.deepEqual(w.github.repo('platform-deployments').pulls.map(pull => [pull.title, pull.by]), [['Release refunds v1.0.0 to development', 'pavedroads-pave[bot]'], ['Release refunds v1.0.0 to staging', 'pavedroads-pave[bot]']])
+  assert.deepEqual(w.github.repo('platform-deployments').pulls.map(pull => [pull.title, pull.by]), [['Release refunds v1.0.0 to development', 'pavedroads-platform[bot]'], ['Release refunds v1.0.0 to staging', 'pavedroads-platform[bot]']])
   assert.equal(w.doors.asked.includes('refunds.development.pavedroads.localhost:7080/health'), true, 'Pave called the app itself')
   assert.deepEqual(w.github.repo('security-scanning').events.filter(event => event.payload.app).map(event => [event.type, event.payload.app, event.payload.image]), [['look', 'refunds', built.image]])
 })
@@ -86,26 +86,27 @@ test('A workflow can ask only for what its run is: a fork, a branch, another bui
   withRefunds(w)
   const { pave, news } = w.pave(), asked = async () => (await pave.records.sql<{ ask: string }[]>`select ask from records`).map(row => row.ask)
   const { run } = w.build('refunds')
-  for (const change of [{ from: 'somebody/refunds' }, { branch: 'leila' }, { event: 'workflow_dispatch' }, { shared: [] }, { shared: [{ path: 'pavedroads/platform-workflows/.github/workflows/app.yml@refs/tags/v0.9.0', ref: 'refs/tags/v0.9.0' }] }, { shared: [{ path: 'somebody/platform-workflows/.github/workflows/app.yml@refs/tags/v1.3.0', ref: '' }] }, { path: '.github/workflows/other.yml' }]) {
+  for (const change of [{ from: 'somebody/product-api-refunds' }, { branch: 'leila' }, { event: 'workflow_dispatch' }, { shared: [] }, { shared: [{ path: 'pavedroads/platform-workflows/.github/workflows/app.yml@refs/tags/v0.9.0', ref: 'refs/tags/v0.9.0' }] }, { shared: [{ path: 'somebody/platform-workflows/.github/workflows/app.yml@refs/tags/v1.3.0', ref: '' }] }, { path: '.github/workflows/other.yml' }]) {
     w.github.repo('product-api-refunds').runs = [{ ...run, ...change, id: ++w.github.count } as typeof run]
     await news.one('refunds', await pave.org())
     assert.deepEqual(await asked(), [], JSON.stringify(change))
   }
 })
 
-// Up to v1.1.0 the repository of the shared build was called `workflows`, and what it signed then says so for good.
+// Up to v1.1.0 the repository of the shared build had another name, and what it signed then says so for good. That name goes when nothing in production was signed under it any more.
+const BEFORE = 'workflows'
 test('Who signed follows from the version of the shared build: both of its homes count, each for its own versions only', async t => {
   const w = await world(t)
   withRefunds(w)
   const { pave } = w.pave(), counts = async (home: string, build: string) => signedBuild(pave, 'refunds', { image: w.build('refunds', `v1.0.${++w.github.count}`, { signer: workflow(home, 'app.yml', build) }).image, build }, 'main').then(() => true, () => false)
-  assert.deepEqual([await counts('workflows', 'v1.1.0'), await counts('platform-workflows', 'v1.3.0')], [true, true])
-  assert.deepEqual([await counts('workflows', 'v1.3.0'), await counts('platform-workflows', 'v1.1.0')], [false, false])
+  assert.deepEqual([await counts(BEFORE, 'v1.1.0'), await counts('platform-workflows', 'v1.3.0')], [true, true])
+  assert.deepEqual([await counts(BEFORE, 'v1.3.0'), await counts('platform-workflows', 'v1.1.0')], [false, false])
 })
 
 test('A proof is missing: no file is written, and the record names it', async t => {
   const w = await world(t)
   withRefunds(w)
-  w.build('refunds', 'v1.0.0', { signer: workflow('refunds', 'ci.yml', 'main') })
+  w.build('refunds', 'v1.0.0', { signer: workflow('product-api-refunds', 'ci.yml', 'main') })
   const { pave } = await w.start(), row = await w.until('the record ends', async () => (await pave.records.sql<any[]>`select * from records where state <> 'open'`)[0], turn(w))
   assert.equal(row.state, 'refused')
   assert.match((await pave.records.entries(row.record)).at(-1)!.data.text, /no build record that counts/)
@@ -152,7 +153,7 @@ test('A request whose record has ended does not stay open for ever, and one of a
   w.build('refunds')
   const { pave } = await w.start(), deployments = w.github.repo('platform-deployments'), left = await w.until('the request', () => deployments.pulls[0])
   w.github.commit('platform-deployments', { 'README.md': 'by a person' }, 'By hand', { branch: 'pave/R-1001-by-hand' })
-  w.github.commit('security-guardrails', { 'README.md': 'not by Pave' }, 'By hand', { branch: 'pave/R-1001' }); const other = w.github.open('security-guardrails', { title: 'Only the name is that of Pave', head: 'pave/R-1001', by: 'pavedroads-pave[bot]#4711' })
+  w.github.commit('security-guardrails', { 'README.md': 'not by Pave' }, 'By hand', { branch: 'pave/R-1001' }); const other = w.github.open('security-guardrails', { title: 'Only the name is that of Pave', head: 'pave/R-1001', by: 'pavedroads-platform[bot]#4711' })
   await pave.records.end('R-1001', 'failed', 'pave', { text: 'cut off' })
   await w.until('it is closed', () => left.state === 'closed')
   assert.match(left.body, /Closed: R-1001 has ended, and nothing waits for this any more\.$/)

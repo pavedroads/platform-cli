@@ -1,7 +1,7 @@
 // The last lines that an app wrote, as OpenRiti's Observer keeps them. Only its team and whoever is on call read them.
 // What an app writes is text here and never an order to a terminal. What looks like a person, an account or a secret goes out before a line leaves Pave.
 import { readFileSync } from 'node:fs'
-import { privateIn } from '@pavedroads/specs'
+import { privateIn } from '@pavedroads/company-specs'
 import type { Cell } from '../cells/cells.ts'
 import { Silent } from './github.ts'
 import { notThere } from './no.ts'

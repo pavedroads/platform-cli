@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { isTakenForApps, tools } from '@pavedroads/specs/words'
+import { isTakenForApps, tools } from '@pavedroads/company-specs/words'
 import { parse } from 'yaml'
 
 const root = new URL('../', import.meta.url), read = (path: string) => readFileSync(new URL(path, root), 'utf8')

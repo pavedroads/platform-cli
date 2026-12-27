@@ -57,7 +57,7 @@ Plan, from the path "start an app":
 + cost about £13 a month
 Create it? yes
 00:00 accepted, run record R-1042
-      waiting for: the check of pave-approval, usually 10 minutes
+      waiting for: the check of the approval service, usually 10 minutes
 00:43 the name is yours
       waiting for: the repository, usually 10 minutes
 01:52 repository ready: https://github.com/pavedroads/product-api-lunch

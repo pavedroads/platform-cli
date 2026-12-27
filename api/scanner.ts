@@ -1,5 +1,5 @@
-// What Porthos wrote down in `security-scanning-results` beside its signed yes: a no, a look that was not possible, and what is open in an app.
-import { isRobot } from '@pavedroads/specs/words'
+// What the scanner wrote down in `security-scanning-results` beside its signed yes: a no, a look that was not possible, and what is open in an app.
+import { isRobot } from '@pavedroads/company-specs/words'
 import { isApp, namesOf, ownName } from './apps.ts'
 import type { Pave } from './pave.ts'
 import { list } from './rights.ts'
@@ -28,7 +28,7 @@ export const inWords = (one: Finding): string => ({
 function block(text: string): any {
   try { return JSON.parse(/```json\n([\s\S]*)\n```/.exec(text.split('<!-- for programs -->').at(-1)!)![1]!) } catch { return undefined }
 }
-/** Issues that only Porthos can have written. */
+/** Issues that only the scanner can have written. */
 const written = (all: any[]): any[] => all.filter(one => isRobot(one.user, 'security-scanning') && !one.pull_request)
 const results = (pave: Pave) => pave.github.with('security-scanning-results', { issues: 'read' })
 
@@ -76,7 +76,7 @@ const keyInCode = (one: Written): string | undefined => /^key (code\/\S+)/.exec(
 const isSecuritys = (one: Written): boolean => ['proof', 'moved', 'blocked'].includes(one.kind) || keyInCode(one) !== undefined
 
 /** The program that asks for each yes, also for the changes of Platform. Security makes it, so what is open in it is for them alone. */
-const asksForTheYes = (place: string): boolean => nameAt(place) === 'pave-approval'
+const asksForTheYes = (place: string): boolean => nameAt(place) === 'approval'
 
 /** Platform reads what is open in the images that everybody builds on and in our own programs, and in one line what others made. Security reads what only they can find out, and what is open in the program that asks for each yes. The most urgent first. */
 export async function findingsFor(pave: Pave, team: string): Promise<Open[]> {
@@ -90,7 +90,7 @@ export async function findingsFor(pave: Pave, team: string): Promise<Open[]> {
   })
   if (team === 'security') return [...byWeight(openIn(asksForTheYes)), ...byWeight(all.filter(one => isSecuritys(one) || (one.kind === 'blind' && !one.team))).map(one => {
     const code = keyInCode(one), places = Object.keys(one.images)
-    return { ...(code ? about([code], `a key or a password lies in the code: ${one.what}`) : isInImage(one) ? about(places, inWords(one)) : { what: `Porthos could not look for keys everywhere: ${few(places.map(nameAt))}` }), lastDay: null, number: one.number }
+    return { ...(code ? about([code], `a key or a password lies in the code: ${one.what}`) : isInImage(one) ? about(places, inWords(one)) : { what: `The scanner could not look for keys everywhere: ${few(places.map(nameAt))}` }), lastDay: null, number: one.number }
   })]
   return byWeight([...openIn(place => /^(images\/)?[a-z0-9-]+@/.test(place) && !isOfAnApp(nameAt(place)) && !asksForTheYes(place)), ...madeByOthers(all)])
 }

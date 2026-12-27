@@ -1,6 +1,6 @@
 // The door: who asks, what they send, and how a no looks. The calls themselves stand in `calls.ts` and `read.ts`.
 import { createServer, type IncomingMessage, type Server } from 'node:http'
-import { callFor, wrongWithAsk } from '@pavedroads/specs/api'
+import { callFor, wrongWithAsk } from '@pavedroads/company-specs/api'
 import { ownName } from './apps.ts'
 import { askedBy, Silent } from './github.ts'
 import { No } from './no.ts'
@@ -29,7 +29,7 @@ export function door(pave: Pave, whoAsks: WhoAsks, routes: Route[]): Server {
       else if (ask.method === 'GET' && url.pathname === '/v1/heartbeat') said = { body: await heartbeat(pave) }
       else {
         const caller = await whoAsks(ask.headers.authorization, { method: ask.method!, path: ask.url!, body })
-        who = caller.kind === 'person' ? caller.account : caller.kind === 'program' ? `${caller.cluster}/${caller.name}` : 'pave-approval'
+        who = caller.kind === 'person' ? caller.account : caller.kind === 'program' ? `${caller.cluster}/${caller.name}` : 'approval'
         said = await askedBy(`${ask.method} ${url.pathname.split('/').map((part, i) => (i === 3 ? '*' : part)).slice(0, 5).join('/')}`, () => one(pave, routes, ask, url, body, caller))
       }
     } catch (error: any) { said = no(pave, error, ask.method === 'POST') }
@@ -68,7 +68,7 @@ async function one(pave: Pave, routes: Route[], ask: IncomingMessage, url: URL, 
   const org = await pave.org(), call = { pave, org, signedInAt: 0, body, plan, key, request: digestOf({ method, path: url.pathname, body }), query: url.searchParams, params }
   if (kind === 'approval' || kind === 'letterbox' || kind === 'program') {
     if (caller.kind !== (kind === 'approval' ? 'approval' : 'program')) throw new No(403, 'This address is for one of our programs', '/no/not-your-role/')
-    return handle({ ...call, who: { name: 'pave-approval', teams: [], onCall: false, security: false, platform: false } }, caller)
+    return handle({ ...call, who: { name: 'approval', teams: [], onCall: false, security: false, platform: false } }, caller)
   }
   if (caller.kind !== 'person') throw new No(403, 'This address is for people', '/no/not-your-role/')
   const [out] = await pave.records.sql<{ at: Date }[]>`select at from seen where source = ${`sign-out:${caller.account}`}`

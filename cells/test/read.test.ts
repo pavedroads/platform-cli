@@ -6,7 +6,7 @@ import { read } from '../read.ts'
 
 const file = 'platform-deployments/apps/refunds/production.yaml'
 // The example of the contract itself.
-const good = readFileSync(fileURLToPath(import.meta.resolve(`@pavedroads/specs/company/${file}`)), 'utf8')
+const good = readFileSync(fileURLToPath(import.meta.resolve(`@pavedroads/company-specs/company/${file}`)), 'utf8')
 const changed = (from: string, to: string) => { if (!good.includes(from)) throw new Error(`the example has no "${from}"`); return good.replace(from, to) }
 
 test('A tag in production', () => {

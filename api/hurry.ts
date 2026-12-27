@@ -8,7 +8,7 @@ import { somebody, type Somebody } from './rights.ts'
 import type { Answer, Call } from './server.ts'
 
 type Order = { aud: unknown; order: string; about: string; by: string; reason?: string; n: number; at: string; app?: string; image?: string; record?: string; people?: string[]; rehearsal?: true }
-/** "That was not me", as somebody types it. pave-approval has called Security already. */
+/** "That was not me", as somebody types it. The approval service has called Security already. */
 type NotMe = (call: Call, more: { told: true; rehearsal?: boolean }) => Promise<Answer>
 
 /** Undefined: this paper is not for us, Pave only carries it. Who signed it was looked at with the call itself, and the call covers every letter of it. */
@@ -21,7 +21,7 @@ export async function hurry(call: Call, notMe: NotMe): Promise<Answer | undefine
   // Who let it go on again is not who stopped it: the record names the two, and keeps the first reason as what it is.
   const people = again && said.people?.length ? said.people : [by], reason = again && said.reason ? `It was stopped because: ${said.reason}` : said.reason
   const write = async (ask: string, { steps = [], ...more }: { team?: string; what: object; steps?: Plan }): Promise<Answer> => {
-    const { record } = await pave.records.begin({ ask, ...(app ? { app } : {}), team: 'security', person: people[0]!, ...(reason ? { reason } : {}), caller: 'pave-approval', key, steps: rehearsal ? [] : steps, ...more })
+    const { record } = await pave.records.begin({ ask, ...(app ? { app } : {}), team: 'security', person: people[0]!, ...(reason ? { reason } : {}), caller: 'approval', key, steps: rehearsal ? [] : steps, ...more })
     const had = people.length > 1 ? await pave.records.entries(record) : []
     for (const name of people.slice(1)) if (!had.some(entry => entry.what === 'agreed' && entry.who === name)) await pave.records.say(record, name, 'agreed', {})
     void pave.steps.go(record)

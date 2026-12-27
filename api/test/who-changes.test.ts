@@ -1,7 +1,7 @@
 // Who may ask for what. The same walk as in `who-reads.test.ts`, through every call of the contract that changes something. Each ask says `?plan=yes`, so nothing happens.
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { calls } from '@pavedroads/specs/api'
+import { calls } from '@pavedroads/company-specs/api'
 import { cellOf, cellText, readApp } from '../cell.ts'
 import { AGENTS } from './our-agents.ts'
 import { WHO } from './who.ts'

@@ -1,6 +1,6 @@
 // The team hears it at once when its app goes live, goes back, is refused, stops or goes on: a comment on the pull request that brought the version there, and a line on the page of the version.
 // Strangers read both. So a typed reason stays in the run record, and an invented person is named without an at sign. Whoever plays them is a real person, and gets one.
-import { isRobot } from '@pavedroads/specs/words'
+import { isRobot } from '@pavedroads/company-specs/words'
 import { former } from '../cells/cells.ts'
 import { pullsOf } from './changes.ts'
 import { teamCost } from './costs.ts'
@@ -59,7 +59,7 @@ export async function tell(pave: Pave, job: Job, about: () => Promise<Word>): Pr
       const pull = (await pullsOf(pave.github.with(repository, { contents: 'write', pull_requests: 'write', checks: 'read' }), `pave/${word.pull.record}`)).find(one => word.pull.title.test(one.title))
       if (pull) {
         const repo = pave.github.with(repository, { pull_requests: 'write' }), had = await repo.all(`/issues/${pull.number}/comments?per_page=100`)
-        if (!had.some(one => isRobot(one.user, 'pave') && one.body?.includes(mark))) await repo.post(`/issues/${pull.number}/comments`, { body: text })
+        if (!had.some(one => isRobot(one.user, 'platform') && one.body?.includes(mark))) await repo.post(`/issues/${pull.number}/comments`, { body: text })
         where.push(pull.html_url ?? await pave.onGitHub(repository, `/pull/${pull.number}`))
       } else not.push(`no pull request in ${repository} brought it there`)
     } catch (error) { failed(`The pull request in ${repository}`, error) }

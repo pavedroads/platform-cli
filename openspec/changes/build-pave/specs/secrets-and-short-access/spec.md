@@ -43,7 +43,7 @@ When a look ends, Pave SHALL change what is ours, such as the password of the ap
 - **THEN** the password of refunds/db is new and refunds goes on answering, and Checkout has a task to ask the card processor for a new key today
 
 ### Requirement: Without the approval machine nobody goes in
-While `pave-approval` does not answer, Pave SHALL open no look and set no production secret, and say so with 9 and what still works.
+While the approval service does not answer, Pave SHALL open no look and set no production secret, and say so with 9 and what still works.
 
 #### Scenario: 02:40, and the approval machine is down
 - **WHEN** Chloe asks to look inside refunds

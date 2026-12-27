@@ -1,4 +1,4 @@
-// Who is calling Pave? A person with a pass of our sign-in, a program in one of our clusters, or pave-approval.
+// Who is calling Pave? A person with a pass of our sign-in, a program in one of our clusters, or the approval service.
 // This only says who. What they may do comes from the team files on main, never from here.
 import { createHash } from 'node:crypto'
 import { createLocalJWKSet, createRemoteJWKSet, decodeProtectedHeader, jwksCache, jwtVerify, type JSONWebKeySet, type JWTPayload } from 'jose'
@@ -34,7 +34,7 @@ export function whoAsks(settings: Settings) {
   }
   const approval = createLocalJWKSet(settings.approval)
   const seen = new Map<string, number>()     // passes that the sign-in confirmed, until when we believe it
-  const used = new Map<string, number>()     // calls of pave-approval, each one counts once
+  const used = new Map<string, number>()     // calls of the approval service, each one counts once
 
   // The pass itself is good for ten minutes. So we also ask the sign-in, at most every 30 seconds for each pass.
   async function stillIn(pass: string) {
@@ -67,7 +67,7 @@ export function whoAsks(settings: Settings) {
 
   async function machine(pass: string, call: Call): Promise<Caller> {
     const { payload }: { payload: JWTPayload } = await jwtVerify(pass, approval, {
-      issuer: 'pave-approval', audience: settings.address, typ: 'call+jwt', algorithms: ['EdDSA'], maxTokenAge: '60 seconds', clockTolerance: 5, requiredClaims: ['exp', 'jti'],
+      issuer: 'approval', audience: settings.address, typ: 'call+jwt', algorithms: ['EdDSA'], maxTokenAge: '60 seconds', clockTolerance: 5, requiredClaims: ['exp', 'jti'],
     })
     if (payload.call !== `${call.method} ${call.path}` || payload.body !== hash(call.body)) throw new Error('signed for another call')
     for (const [old, until] of used) if (until < Date.now()) used.delete(old)

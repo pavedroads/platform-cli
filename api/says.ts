@@ -37,9 +37,9 @@ export const SAYS: Record<string, Say> = {
   'asked-for-staging': ({ version }) => `${version} goes to staging`,
   healthy: ({ version, environment }) => `${version} runs in ${environment} and is healthy`,
   'asked-for-preview': () => 'its test copy starts',
-  'asked-porthos': () => 'Porthos looks at the image',
-  ready: () => 'Porthos found nothing that holds it up',
-  holds: () => 'Porthos found something that holds it up',
+  'asked-scanner': () => 'The scanner looks at the image',
+  ready: () => 'The scanner found nothing that holds it up',
+  holds: () => 'The scanner found something that holds it up',
   // a person
   agreed: ({ note }, who) => `${who} said yes${note ? ` (${note})` : ''}`,
   'said-no': ({ reason }, who) => `${who} said no${reason ? `: ${reason}` : ''}`,

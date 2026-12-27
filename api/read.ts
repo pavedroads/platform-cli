@@ -19,7 +19,7 @@ import type { Stand } from './maps.ts'
 import { morningOf, yesFrom } from './morning.ts'
 import { notThere, notYou } from './no.ts'
 import { PLACES, type Pave } from './pave.ts'
-import { findingsOf, inWords, ruleOf, saidOf } from './porthos.ts'
+import { findingsOf, inWords, ruleOf, saidOf } from './scanner.ts'
 import { healthyFor } from './maps.ts'
 import { nobodyCalls } from './reach.ts'
 import type { Entry, Row } from './records.ts'
@@ -123,7 +123,7 @@ async function app(call: Call): Promise<Answer> {
     promise: await promiseOf(pave, cell, does), calls: await callsOf(pave, cell, does), parts: partsOf(cell, file, bill, does),
     cost: bill ? { total: bill.total, estimated: true, lines: bill.lines } : { waitsFor: 'the first version' },
     lastChange: last ? await changeOf(pave, org, last) : { waitsFor: 'the first release' },
-    porthos: await porthosOn(pave, app),
+    scanner: await scannerOn(pave, app),
     partners: [...new Set(Object.values(cell?.components ?? {}).flatMap(part => part.calls ?? []))].filter(to => to.startsWith('partner/')).map(to => ({ name: to })), addresses: await addressesOf(pave, app),
     links: { code: at(), wiki: `https://github.com/pavedroads/team-${team}`, runbook: at('/blob/main/docs/when-it-fails.md') }, open: await openAsks(pave, app),
     ...(mayReadLogs(call, team) ? {} : { logs: { no: notForYou(call, app, team) } }),
@@ -248,27 +248,27 @@ async function objectives({ pave, org, params }: Call): Promise<Answer> {
 async function security({ pave, org, params, who }: Call): Promise<Answer> {
   const app = params[0]!, team = teamOf(org, app), { files } = await pave.guardrails(), today = now().slice(0, 10), may = who.security || who.teams.some(t => t.team === team)
   const exceptions = [...files].filter(([path]) => path.startsWith('exceptions/')).map(([, text]) => parse(text)).filter(one => one.app === app && String(one.ends) >= today)
-  const porthos = await porthosOn(pave, app), open = await findingsOf(pave, app).catch(() => undefined), looked = 'looked' in porthos, rules = [...files].filter(([path]) => path.startsWith('rules/')).map(([, text]) => parse(text))
-  // Nobody knows whether Porthos looked while GitHub is silent, because its answers lie there.
-  const waits = { waitsFor: !open || ('waitsFor' in porthos && porthos.waitsFor === SILENT) ? SILENT : 'the first look of Porthos' }
+  const scanner = await scannerOn(pave, app), open = await findingsOf(pave, app).catch(() => undefined), looked = 'looked' in scanner, rules = [...files].filter(([path]) => path.startsWith('rules/')).map(([, text]) => parse(text))
+  // Nobody knows whether the scanner looked while GitHub is silent, because its answers lie there.
+  const waits = { waitsFor: !open || ('waitsFor' in scanner && scanner.waitsFor === SILENT) ? SILENT : 'the first look of the scanner' }
   const answer = (rule: string) => (open?.some(one => ruleOf(one.kind) === rule && one.holds.length > 0) ? 'open' : exceptions.some(one => one.rule === rule) ? 'exception' : 'passed')
   return { body: {
-    asOf: now(), porthos,
+    asOf: now(), scanner,
     findings: !may ? { no: `What is open in ${app} is for ${called(team)} and Security` } : !open || (!looked && !open.length) ? waits
       : { list: open.map(one => ({ rule: ruleOf(one.kind), what: inWords(one), lastDay: one.lastDay ?? 'no fix yet, so no last day', ...(one.fix ? { fix: `${one.package} ${one.fix}` } : {}), owner: called(team) })) },
     exceptions: exceptions.map(({ rule, record, reason, protects, ends }) => ({ rule, record, reason, protects, ends: String(ends) })),
     rules: !open || !looked ? waits : { list: rules.map(({ name, says }) => ({ rule: String(name).toUpperCase(), says, answer: answer(String(name).toUpperCase()) })) },
   } }
 }
-/** What Porthos says about the version in staging: its newest answer, or the last yes that stands in a record. */
-async function porthosOn(pave: Pave, app: string): Promise<object> {
+/** What the scanner says about the version in staging: its newest answer, or the last yes that stands in a record. */
+async function scannerOn(pave: Pave, app: string): Promise<object> {
   const staging = await pave.cell(app, 'staging')
   if (!staging) return { waitsFor: 'the first version in staging' }
   let silent = false
   const said = await saidOf(pave, app, staging.image).catch(error => { silent = error instanceof Silent; return undefined })
   if (said && said.answer !== 'not-looked') return { ready: said.answer === 'ready', version: staging.version, looked: said.looked }
   const [ready] = await pave.records.sql<{ at: Date; data: any }[]>`select e.at, e.data from entries e join records r using (record) join steps s using (record) where r.app = ${app} and e.what = 'ready' and s.name = 'proofs' and s.input->>'image' = ${staging.image} order by e.at desc limit 1`
-  return ready ? { ready: Date.parse(ready.data.until) > Date.now(), version: staging.version, looked: ready.at.toISOString(), until: ready.data.until } : { waitsFor: silent ? SILENT : 'the look of Porthos' }
+  return ready ? { ready: Date.parse(ready.data.until) > Date.now(), version: staging.version, looked: ready.at.toISOString(), until: ready.data.until } : { waitsFor: silent ? SILENT : 'the look of the scanner' }
 }
 
 /** The day on which a repository was made never changes. So GitHub is asked for it once, and this page stays when GitHub is silent. */

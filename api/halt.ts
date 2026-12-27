@@ -1,4 +1,4 @@
-// The yes and the no come from `pave-approval`, never from here. Pave writes down what it said, and the steps read it.
+// The yes and the no come from the approval service, never from here. Pave writes down what it said, and the steps read it.
 import { bring, close, isMerged, type Change } from './changes.ts'
 import { ours } from './no.ts'
 import type { Pave } from './pave.ts'
@@ -28,7 +28,7 @@ export async function request(pave: Pave, job: Job, change: Change, undo?: () =>
   return bring(pave.github, job, change)
 }
 
-/** An ask that is no pull request. `pave-approval` finds it in the list of open asks. */
+/** An ask that is no pull request. The approval service finds it in the list of open asks. */
 export const aYes = (pave: Pave): Handler => async job => {
   const no = await halted(pave, job.record)
   if (no) throw no

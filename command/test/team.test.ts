@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { StandIn as Contract } from '@pavedroads/specs/stand-in'
+import { StandIn as Contract } from '@pavedroads/company-specs/stand-in'
 import { platform } from './help.ts'
 import { soon } from './words.ts'
 

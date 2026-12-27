@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { noWords } from '@pavedroads/specs/words'
+import { noWords } from '@pavedroads/company-specs/words'
 import { tooPrivate } from '../words.ts'
 
 test('Every no names a page that the handbook has', () => {

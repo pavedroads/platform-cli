@@ -25,7 +25,7 @@ test('Somebody was in a team without a line: Security has one card, and what it 
   const { w, pave, look, cards } = await scene(t), PEOPLE = { path: '.github/workflows/people.yml', shared: [], event: 'repository_dispatch' }
   w.github.run('company-org', { ...PEOPLE, artifacts: seen() })
   await look(); await look()
-  assert.deepEqual(cards().map(({ title, by, labels }) => [title, by, labels]), [['people.yml saw one thing that only Security may read', 'pavedroads-pave[bot]', []]])
+  assert.deepEqual(cards().map(({ title, by, labels }) => [title, by, labels]), [['people.yml saw one thing that only Security may read', 'pavedroads-platform[bot]', []]])
   assert.doesNotMatch(JSON.stringify(cards()), /somebody-else/, 'the card is public')
   const [row] = await pave.records.sql<any[]>`select record, team, state from records`, entries = await pave.records.entries(row.record)
   assert.deepEqual([row.team, row.state, entries[0]!.data.details], ['security', 'done', [PRIVATE]])

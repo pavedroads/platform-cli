@@ -24,7 +24,7 @@ test('Who made this pull request? Its first line says an agent did, which one, a
   assert.equal((await send(program, door, 'POST', `/v1/tasks/${task}/cost`, { millionths: 412_000, calls: 7 })).status, 200)
 
   const made = await step(program, task, 'POST', 'change', MENDED), pull = repo().pulls.find(one => one.number === made.body.pullRequest)!, commit = repo().commits.get(repo().refs.get(`heads/${pull.head}`)!)!
-  assert.deepEqual([made.status, made.body.try, pull.by, commit.by, commit.parents], [200, 1, 'pavedroads-pave[bot]', 'pavedroads-pave[bot]', [w.github.main(REPO).sha]])
+  assert.deepEqual([made.status, made.body.try, pull.by, commit.by, commit.parents], [200, 1, 'pavedroads-platform[bot]', 'pavedroads-platform[bot]', [w.github.main(REPO).sha]])
   assert.equal(pull.body.split('\n')[0], 'An agent wrote this: upkeep. Tom Fischer answers for it, and Checkout decides.')
   assert.match(pull.body, /Two people of Checkout\. An agent is never one of the two/)
   assert.ok(pull.body.includes(`#${theirs.number}, from Dependabot. This one holds it too: merge this one, and Dependabot closes its own.`), pull.body)
@@ -94,14 +94,14 @@ test('A minute in which nothing happened: a red request that is known already co
   assert.deepEqual(w.github.asked.slice(from).filter(one => one.status !== 304).map(one => one.path).filter(path => /\/(pulls|check-runs)/.test(path)), [])
 })
 
-test('A flaw with a fix that Porthos found makes one task, unless Dependabot moves it already', async t => {
+test('A flaw with a fix that the scanner found makes one task, unless Dependabot moves it already', async t => {
   const { w, dependabot } = await scene(t), { pave } = w.pave()
   w.github.commit(REPO, { 'package-lock.json': JSON.stringify({ packages: { '': { dependencies: { 'quick-pay': '4.0.0' } }, 'node_modules/quick-pay': { version: '4.0.0' }, 'node_modules/below': { version: '1.0.0' } } }) })
   const finding = (id: string, name: string, fix: string | null) => w.github.issue('security-scanning-results', { title: id, by: 'pavedroads-security-scanning[bot]', labels: ['finding'], body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify({ kind: 'flaw', id, package: name, fix, holds: [], images: { [`${APP}@123456789012`]: { version: 'v1.0.0', holds: false } } })}\n\`\`\`` })
   finding('CVE-2026-1', 'quick-pay', '4.0.1'); finding('CVE-2026-2', 'below', null); finding('CVE-2026-3', 'openssl', '3.5.6')
   const made = await wakeAgents(pave), work = (await pave.records.entries(made[0]!))[0]!.data
   assert.equal(made.length, 1)
-  assert.deepEqual([work.event, work.about, work.versions['quick-pay'][0].mends], [{ kind: 'flaw-with-a-fix', says: 'Porthos found CVE-2026-1 in quick-pay 4.0.0. 4.0.1 mends it.' }, { name: 'quick-pay', version: '4.0.0', file: 'package.json' }, 'CVE-2026-1'])
+  assert.deepEqual([work.event, work.about, work.versions['quick-pay'][0].mends], [{ kind: 'flaw-with-a-fix', says: 'The scanner found CVE-2026-1 in quick-pay 4.0.0. 4.0.1 mends it.' }, { name: 'quick-pay', version: '4.0.0', file: 'package.json' }, 'CVE-2026-1'])
   dependabot(APP, 'success', 'Bump quick-pay from 4.0.0 to 4.0.1')
   assert.equal((await wakeAgents(pave)).length, 0)
 })
@@ -200,7 +200,7 @@ test('Main goes on: Dependabot brings its change onto it, and Pave lays the file
   await step(program, task, 'POST', 'begin', {})
   await step(program, task, 'POST', 'change', MENDED)
   const mine = repo().pulls.at(-1)!, head = () => repo().refs.get(`heads/${mine.head}`)!, now = () => { const { tree, parents, by } = repo().commits.get(head())!; return [parents, by, tree.get('src/pay.ts'), tree.get('package.json')] }, first = head()
-  const right = (slow: string) => [[w.github.main(REPO).sha], 'pavedroads-pave[bot]', MENDED.files[0]!.text, packages('5.0.0', slow)['package.json']]
+  const right = (slow: string) => [[w.github.main(REPO).sha], 'pavedroads-platform[bot]', MENDED.files[0]!.text, packages('5.0.0', slow)['package.json']]
   w.github.commit(REPO, packages('4.0.0', '2.0.0'))
   assert.deepEqual([(await step(program, task, 'GET', 'checks')).body, head()], [{ state: 'running' }, first], 'Dependabot is about to move, so nothing is red')
   dependabotAgain('2.0.0')

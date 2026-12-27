@@ -1,7 +1,7 @@
 // An app has one name for good: payments. Its repository on GitHub is called after its type and that name: product-api-payments.
 // `company-org/repositories.yaml` ties the two together. This file makes one list out of it, and nothing else in Pave builds the name of a repository or takes one apart.
 // The list stands under the name that we use: an app under its own, one of our repositories under its own. So whatever Pave wrote down about payments counts on when its repository gets another name.
-import { appOf, appRepository, namesOf as namesInTime } from '@pavedroads/specs/words'
+import { appOf, appRepository, namesOf as namesInTime } from '@pavedroads/company-specs/words'
 import { parse } from 'yaml'
 import type { Tree } from './ours.ts'
 

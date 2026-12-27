@@ -30,6 +30,6 @@ test('The page of images names each app and team on java-25, who looks after it 
     { name: 'Python, from Red Hat', why: "Our scanner can't read it", instead: 'A component of type custom. It is not built yet' },
   ])
   assert.equal(wish, 'https://github.com/pavedroads/platform-images/issues/new/choose')
-  assert.deepEqual(images[0].found, { no: 'What Porthos found in java-25 is for Platform and Security' })
+  assert.deepEqual(images[0].found, { no: 'What the scanner found in java-25 is for Platform and Security' })
   for (const who of ['tom-fischer', 'amara-nwosu']) assert.deepEqual((await get(who)).images[0].found, { list: [{ what: 'CVE-2026-9538 in openssl, a serious flaw', lastDay: '2027-01-08' }] }, who)
 })

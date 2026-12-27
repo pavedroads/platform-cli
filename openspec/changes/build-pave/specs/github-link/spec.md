@@ -56,14 +56,14 @@ Pave SHALL know every account on GitHub by the number that GitHub gave it, never
 - **THEN** Pave does nothing with it
 
 ### Requirement: One token for one repository, for one hour
-Pave SHALL work as the App `pave`, with a token for one repository, the rights of that one call, and one hour at most. When GitHub leads a change on to the new name of a repository, the change is sent there again, whole, and never to another host. The App's key stays in a key service of its own, which signs for Pave and never gives it out.
+Pave SHALL work as the App `platform`, with a token for one repository, the rights of that one call, and one hour at most. When GitHub leads a change on to the new name of a repository, the change is sent there again, whole, and never to another host. The App's key stays in a key service of its own, which signs for Pave and never gives it out.
 
 #### Scenario: A stolen token
 - **WHEN** somebody steals the token Pave uses to merge R-1077 in `platform-deployments`
 - **THEN** it opens no other repository, gives no yes, and ends after an hour
 
 ### Requirement: Pave merges only what was agreed
-Pave SHALL open pull requests in the name of whoever asked. It SHALL merge only what it opened itself, and small updates at level 3 (`platform-agents/levels`), and only when the check `approval` of the App `pave-approval` lets exactly this commit in, as `success` or `neutral`. What anybody else opened, a person merges on GitHub. Pave sets no check, gives no review and goes around no rule.
+Pave SHALL open pull requests in the name of whoever asked. It SHALL merge only what it opened itself, and small updates at level 3 (`platform-agents/levels`), and only when the check `approval` from the approval service lets exactly this commit in, as `success` or `neutral`. What anybody else opened, a person merges on GitHub. Pave sets no check, gives no review and goes around no rule.
 
 #### Scenario: A commit after the yes
 - **WHEN** Sofia said yes to pull request 41 of refunds, and Owen pushes one more commit

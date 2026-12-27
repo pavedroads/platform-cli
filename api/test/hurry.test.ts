@@ -10,7 +10,7 @@ async function scene(t: TestContext) {
   const w = await world(t)
   w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }); w.github.addRepo('product-api-payments', {}); w.github.addRepo('product-api-payouts', {}); w.github.addRepo('platform-clusters', {})
-  const program = await w.start(), order = (said: object) => w.call(program, 'pave-approval', 'POST', '/v1/approval/orders', { paper: paper(said) })
+  const program = await w.start(), order = (said: object) => w.call(program, 'approval', 'POST', '/v1/approval/orders', { paper: paper(said) })
   const ended = (record: string, turn: () => void = () => w.approve()) => w.until(`${record} ends`, async () => { const { state } = (await program.pave.records.row(record))!; return state !== 'open' && state }, turn)
   return { w, program, order, ended }
 }
@@ -95,7 +95,7 @@ test('A rehearsal gets its run record, and changes no line of ours', async t => 
 
 test('"That was not me" from the approval page does what the command does, and calls Security once', async t => {
   const { w, program, order } = await scene(t), image = w.build('refunds')
-  await w.until('it is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], () => { w.approve(); w.deploy(); w.porthos() })
+  await w.until('it is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], () => { w.approve(); w.deploy(); w.scanner() })
   w.kube.healthy('refunds', 'staging', 31)
   const asked = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' }), { record } = asked.body
   assert.equal(asked.status, 202, JSON.stringify(asked.body))
@@ -104,10 +104,10 @@ test('"That was not me" from the approval page does what the command does, and c
   assert.deepEqual([said.status, said.body.record], [202, record], JSON.stringify(said.body))
   await w.until('the image is blocked', () => w.github.file('security-guardrails', 'blocked.yaml')!.includes(image.image), () => w.approve())
   await w.until('it is refused', async () => (await program.pave.records.row(record))!.state === 'refused')
-  assert.equal(w.github.repo('platform-clusters').issues.length, 0, 'pave-approval has called Security already')
+  assert.equal(w.github.repo('platform-clusters').issues.length, 0, 'the approval service has called Security already')
 })
 
-test('An order that nobody knows, or without a name, is refused, and only pave-approval gives one', async t => {
+test('An order that nobody knows, or without a name, is refused, and only the approval service gives one', async t => {
   const { w, program, order } = await scene(t)
   assert.deepEqual([(await order({ order: 'everything', about: 'x', by: 'amara-nwosu', n: 8 })).status, (await order({ order: 'block', about: 'latest', by: 'amara-nwosu', n: 9 })).status, (await order({ order: 'out', by: 'amara-nwosu', n: 10 })).status], [400, 400, 400])
   assert.equal((await w.call(program, 'amara-nwosu', 'POST', '/v1/approval/orders', { paper: paper({ order: 'out', about: 'owen-price', by: 'amara-nwosu', n: 11 }) })).status, 403)
@@ -116,7 +116,7 @@ test('An order that nobody knows, or without a name, is refused, and only pave-a
 test('An agent stops for one person, and goes on when two said so on the approval page', async t => {
   const w = await world(t)
   w.github.addRepo('platform-agents', AGENTS)
-  const program = await w.start(), order = (said: object) => w.call(program, 'pave-approval', 'POST', '/v1/approval/orders', { paper: paper({ about: 'upkeep', by: 'leila-haddad', reason: 'It changes the wrong lines', n: 12, ...said }) })
+  const program = await w.start(), order = (said: object) => w.call(program, 'approval', 'POST', '/v1/approval/orders', { paper: paper({ about: 'upkeep', by: 'leila-haddad', reason: 'It changes the wrong lines', n: 12, ...said }) })
   const paused = async (): Promise<unknown> => (await w.call(program, 'ben-whitfield', 'GET', '/v1/agents')).body.agents[0].paused
   const stopped = await order({ order: 'agent' })
   assert.deepEqual([stopped.status, await paused(), (await order({ order: 'agent' })).body.record], [202, stopped.body.record, stopped.body.record], JSON.stringify(stopped.body))

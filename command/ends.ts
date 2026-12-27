@@ -1,5 +1,5 @@
 // How a command ends. Its number says whose turn it is: 0 done, 3 4 5 yours, 6 a rule's, 9 ours, 10 only time's.
-import { noWords, pageOf, site } from '@pavedroads/specs/words'
+import { noWords, pageOf, site } from '@pavedroads/company-specs/words'
 import { laptop, pageAt } from './address.ts'
 
 /** What Pave says when it says no. `message` is always there, the rest when it helps. */

@@ -20,7 +20,7 @@ Pave's API and the portal SHALL keep a quiet connection open for 65 minutes. The
 - **THEN** it gets its answer, and nobody reads that Pave is away
 
 ### Requirement: Pave asks for a yes and never gives one
-`pave todo` SHALL list what waits for you, and each ask SHALL name who can say yes. `pave approve` and `pave refuse` open the page of `security-guardrails/approval`, and Pave goes on only when `pave-approval` says so. A refusal needs a reason and ends the ask.
+`pave todo` SHALL list what waits for you, and each ask SHALL name who can say yes. `pave approve` and `pave refuse` open the page of `security-guardrails/approval`, and Pave goes on only when the approval service says so. A refusal needs a reason and ends the ask.
 
 #### Scenario: Somebody writes a yes into Pave's own data
 - **WHEN** somebody who broke into Pave marks R-1077 as agreed

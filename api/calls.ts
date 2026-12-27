@@ -168,7 +168,7 @@ async function promote(call: Call): Promise<Answer> {
     if (state?.step !== 'closed' || !state.ill || !newest || had?.answer?.more?.version === newest.version) throw new No(409, `${open.record} is on its way already. The next release waits for it`, '/no/already-under-way/', { owner: called(open.person) })
     never = had?.answer?.more?.version
   }
-  const one = await candidate(pave, org, app, call.plan), waits = isPractice(app) ? 'the check of pave-approval' : toGoLive(org, team), plan = planOf(org, app, team, who.name, one), left = await budgetLeft(pave, app, one.live)
+  const one = await candidate(pave, org, app, call.plan), waits = isPractice(app) ? 'the check of the approval service' : toGoLive(org, team), plan = planOf(org, app, team, who.name, one), left = await budgetLeft(pave, app, one.live)
   if (never && !call.plan) await pave.records.end(open!.record, 'taken-back', who.name, { text: `${never} never came up in production, and no customer had it. ${one.version} takes its place` })
   return begin(call, {
     ask: 'release', app, team, reason: why(call.body), what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people, read: one.read }, yes: true, usually: one.live && state?.step !== 'closed' ? '53 minutes after the yes' : '15 minutes after the yes', would: [...plan, ...(left ? [left] : [])],
@@ -191,7 +191,7 @@ async function retire(call: Call): Promise<Answer> {
   mine(call, team, app)
   // Two people, one of them an approver (`lost` in security-guardrails/approval/judge.ts): when an approver asks, anybody who works on the code may be the other one.
   const lost = await wouldBeLost(pave, app), callers = await stillCalled(pave, app), practice = isPractice(app)
-  const waits = practice ? 'the check of pave-approval' : approversOf(org, team).includes(who.name) ? somebodyElse(org, team, who.name) : whoSaysYes(org, team, who.name)
+  const waits = practice ? 'the check of the approval service' : approversOf(org, team).includes(who.name) ? somebodyElse(org, team, who.name) : whoSaysYes(org, team, who.name)
   if (callers.length) throw limit(`Not yet: ${list(callers)} still ${callers.length > 1 ? 'call' : 'calls'} it. Remove that line, then ask again. It needs ${waits}. ${lost.filter(line => line.startsWith('the data')).map(line => line.replace(/^the data in \S+/, 'The data')).join('. ') || 'It keeps no data'}`, '/no/still-called/', { ask: list(callers) })
   return begin(call, { ask: 'retire', app, team, reason: why(call.body), what: {}, steps: steps(...(practice ? [] : ['yes']), 'close', 'cells-out', 'retired-line')({ waits, kind: 'retire', text: lost.join('. ') }), usually: '10 minutes after the yes', yes: !practice, would: [...lost, ...(practice ? [] : [`needs ${waits}`])], more: { lost } })
 }
@@ -246,7 +246,7 @@ async function people(call: Call): Promise<Answer> {
   const number = ask.role && !ask.to ? await numberFor(pave, org, ask.person, who.name) : undefined
   if (number) ask.number = number
   // As `teamFile` in security-guardrails/approval/table.ts has it: a new account and another role are for Security alone, everything else for the team.
-  const waits = self && ask.away !== undefined ? 'the check of pave-approval' : ask.to ? `a yes from an approver of ${called(team)} and one of ${called(ask.to)}` : ask.role ? 'a yes from Security' : whoSaysYes(org, team, who.name)
+  const waits = self && ask.away !== undefined ? 'the check of the approval service' : ask.to ? `a yes from an approver of ${called(team)} and one of ${called(ask.to)}` : ask.role ? 'a yes from Security' : whoSaysYes(org, team, who.name)
   const what = ask.leaves ? 'leaves us, and' : ask.to ? `goes to ${called(ask.to)} from` : ask.away ? `is away until ${ask.away} in` : ask.role ? `becomes ${ask.role} in` : 'is back in'
   return begin(call, { ask: 'person', team, reason: why(call.body), what: ask, steps: steps('person')({ ...ask, waits }), usually: 'as long as the yes takes', yes: true, would: [`${called(ask.person)} ${what} ${called(team)}`, ...(number ? [`the account ${ask.person} has the number ${number} at GitHub, and only this one can sign in`] : []), `needs ${waits}`] })
 }
@@ -268,7 +268,7 @@ async function secret(call: Call): Promise<Answer> {
   })
 }
 
-/** What only `pave-approval` may ask and say. */
+/** What only the approval service may ask and say. */
 async function asks({ pave }: Call): Promise<Answer> {
   void pave.heard('approval')
   const rows = await pave.records.sql<any[]>`select r.record, r.app, r.team, r.person, r.reason, s.input from records r join steps s using (record) where r.state = 'open' and s.name = 'yes' and s.state in ('waiting', 'running') order by r.asked_at`
@@ -291,7 +291,7 @@ async function approvalAnswers({ pave, body }: Call): Promise<Answer> {
   const by: string[] = [body.by].flat().map(String), what = body.answer === 'yes' ? 'agreed' : by.every(who => who === row.person) ? 'took-back' : 'said-no'
   // The approval machine sends a yes until it hears from us, so the same one can come several times, also at the same moment.
   // Nobody else has to agree to a look outside production, and then the approval machine names nobody.
-  if (!by.length && body.answer === 'yes') await pave.records.once(row.record, 'pave-approval', 'let-through', { says: 'nobody else has to agree here', ...(body.permit ? { permit: body.permit } : {}) })
+  if (!by.length && body.answer === 'yes') await pave.records.once(row.record, 'approval', 'let-through', { says: 'nobody else has to agree here', ...(body.permit ? { permit: body.permit } : {}) })
   for (const who of by) await pave.records.once(row.record, who, what, { ...(body.note ? { note: body.note } : {}), ...(body.reason ? { reason: body.reason } : {}), ...(body.commit ? { commit: body.commit } : {}), ...(body.permit ? { permit: body.permit } : {}) })
   void pave.steps.go(row.record, true)
   return { body: { record: row.record, state: row.state } }

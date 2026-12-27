@@ -24,7 +24,7 @@ test("Killed in the middle of a look: every word stands in the record once, and 
   const killer = (async () => { while (!over && life.kills < 20) { if (life.port) { await new Promise(done => setTimeout(done, Math.random() * 220)); if (!over) life.kill() } await new Promise(done => setTimeout(done, 5)) } })()
   try {
     const { record } = await call('yuki-tanaka', 'POST', '/v1/access', { app: 'refunds', reason: 'INC-209' })
-    await call('pave-approval', 'POST', '/v1/approval/answers', { record, answer: 'yes', by: ['sofia-marques'], permit: { a: 1 } })
+    await call('approval', 'POST', '/v1/approval/answers', { record, answer: 'yes', by: ['sofia-marques'], permit: { a: 1 } })
     await w.until('the look', async () => (await call('look-door-production', 'GET', '/v1/looks')).length, undefined, 30)
     await call('look-door-production', 'POST', `/v1/looks/${record}`, { open: true, until: new Date(Date.now() + 3_600_000).toISOString() })
     for (const word of ['health', 'settings', 'health']) assert.ok((await call('yuki-tanaka', 'POST', `/v1/access/${record}/words`, { word })).number)

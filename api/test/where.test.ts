@@ -43,7 +43,7 @@ test('Ben wants to know: while v1.1.0 of refunds has half the calls, the page of
 
   await names('staging', 'v1.1.0')
   const { record } = await asks('v1.1.0', 'look-once-more'); await look()
-  assert.equal(shown(w, 'production')[0], 'v1.1.0 pending: Waits for Porthos, which looks at it once more')
+  assert.equal(shown(w, 'production')[0], 'v1.1.0 pending: Waits for the scanner, which looks at it once more')
   await pave.records.sql`update steps set name = 'production' where record = ${record}`; await look()
   assert.deepEqual(shown(w, 'production'), ['v1.1.0 pending: Waits for a yes from Sofia or Yuki', 'v1.0.0 success: Live'])
   assert.deepEqual(shown(w, 'staging'), ['v1.1.0 success: Healthy', 'v1.0.0 inactive: v1.1.0 took its place'])

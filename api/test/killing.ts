@@ -5,7 +5,7 @@ import { broken, type Records } from '../records.ts'
 import type { Life, World } from './world.ts'
 
 const refunds = { name: 'refunds', team: 'checkout', type: 'api', language: 'node', purpose: 'Gives a customer their money back', tier: 'critical', data: 'confidential' }
-const turn = (w: World) => () => { w.approve(); w.people(); w.deploy(); w.porthos() }
+const turn = (w: World) => () => { w.approve(); w.people(); w.deploy(); w.scanner() }
 /** Kills the program right after each change, once for each: the work is done, and Pave never hears of it. `only`: at these changes. */
 export function afterEachChange(w: World, life: Life, only = /./): string[] {
   const seen = new Set<string>(), killed: string[] = []
@@ -33,7 +33,7 @@ export async function begins(w: World, life: Life): Promise<Begun> {
   const said = await ask(w, life, 'leila-haddad', '/v1/apps', refunds)
   assert.match(said.body.record, /^R-\d+$/, JSON.stringify(said.body))
   await w.until('the first files', () => w.github.repos.has('product-api-refunds') && w.github.file('product-api-refunds', 'app.yaml'), turn(w), 25)
-  return { record: said.body.record, image: w.build('refunds', 'v1.0.0', { by: 'pavedroads-pave[bot]' }).image }
+  return { record: said.body.record, image: w.build('refunds', 'v1.0.0', { by: 'pavedroads-platform[bot]' }).image }
 }
 export const ended = (w: World, records: Records, kinds: string[], many: number) => w.until(`${kinds} end`, async () => { const rows = await records.sql`select state from records where ask in ${records.sql(kinds)}`; return rows.length >= many && rows.every(row => row.state !== 'open') }, turn(w), 40)
 export const what = async (records: Records, record: string) => { const entries = await records.entries(record); assert.equal(broken(entries), undefined); return entries.map(entry => entry.what) }
@@ -46,7 +46,7 @@ export async function once(w: World, records: Records, { record, image }: Begun)
   // A number that was cut off in the middle is not used again, so there may be gaps. There is never a second record.
   const all = await records.sql<{ record: string; ask: string }[]>`select record, ask from records order by asked_at`
   assert.deepEqual(all.map(row => row.ask), ['create', 'image'])
-  assert.deepEqual(await what(records, all[1]!.record), ['asked', 'proofs-count', 'asked-for-development', 'healthy', 'asked-for-staging', 'healthy', 'asked-porthos', 'ready', 'done'])
-  // The one thing that may go out twice is the wish to Porthos to look. It looks at the image, and says the same again.
+  assert.deepEqual(await what(records, all[1]!.record), ['asked', 'proofs-count', 'asked-for-development', 'healthy', 'asked-for-staging', 'healthy', 'asked-scanner', 'ready', 'done'])
+  // The one thing that may go out twice is the wish to the scanner to look. It looks at the image, and says the same again.
   assert.ok(w.github.repo('security-scanning').events.filter(event => event.payload.image === image).length <= 2)
 }

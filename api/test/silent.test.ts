@@ -4,7 +4,7 @@ import { test, type TestContext } from 'node:test'
 import { cellOf, cellText, readApp } from '../cell.ts'
 import { appFile, world } from './world.ts'
 
-const OUTSIDE = 'pavedroads-pave-approval[bot]'
+const OUTSIDE = 'pavedroads-approval[bot]'
 async function scene(t: TestContext) {
   const w = await world(t), cells = (['development', 'staging', 'production'] as const).map(environment => cellOf({ app: readApp(appFile()), environment, version: 'v1.0.0', image: `ghcr.io/pavedroads/refunds@sha256:${'a'.repeat(64)}`, record: 'R-1', versions: { api: '3.1.0' } }))
   w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\nplatform-clusters: platform\n` })
@@ -16,7 +16,7 @@ async function scene(t: TestContext) {
   return { w, program, get }
 }
 
-test('GitHub is silent: the alarms of an app come from our own records, and each rule waits for GitHub and not for Porthos', async t => {
+test('GitHub is silent: the alarms of an app come from our own records, and each rule waits for GitHub and not for the scanner', async t => {
   const { w, get } = await scene(t), was = w.github.issue('product-api-refunds', { title: 'Alarm: refunds-api: slower than promised', labels: ['alarm'], by: OUTSIDE, body: 'It is slow.' })
   was.state = 'closed'; was.closed = new Date().toISOString()
   w.github.issue('product-api-refunds', { title: 'Alarm: refunds-api: no copy is ready', labels: ['alarm'], by: OUTSIDE, body: 'Nobody answers.' })

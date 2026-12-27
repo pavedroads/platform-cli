@@ -1,6 +1,6 @@
-// A merged change reaches staging by itself: proofs, development, healthy, staging, healthy, and then Porthos looks.
+// A merged change reaches staging by itself: proofs, development, healthy, staging, healthy, and then the scanner looks.
 import { request as httpRequest } from 'node:http'
-import { buildHome } from '@pavedroads/specs/words'
+import { buildHome } from '@pavedroads/company-specs/words'
 import { parse } from 'yaml'
 import { placeOf } from '../cells/cells.ts'
 import { bring, close } from './changes.ts'
@@ -11,7 +11,7 @@ import type { Take } from './news.ts'
 import { cellPath, type Pave } from './pave.ts'
 import { BUILD_RECORD, PARTS_LIST, READY, besideImage, workflow } from './proofs.ts'
 import { full } from './rights.ts'
-import { notSigned, saidOf } from './porthos.ts'
+import { notSigned, saidOf } from './scanner.ts'
 import { told } from './stands.ts'
 import { End, type Handler, type Job, type Turn } from './steps.ts'
 
@@ -74,7 +74,7 @@ export async function registry<T>(ask: () => Promise<T>, seconds = 30): Promise<
 
 export type Ready = { until: string; exceptions: string[] }
 const until = (bundle: any): string => { try { return (bundle.predicate ?? JSON.parse(Buffer.from(bundle.dsseEnvelope.payload, 'base64').toString()).predicate).until ?? '' } catch { return '' } }
-/** The yes from Porthos that lasts longest, also when it has ended. It looks at an image again and again, and only a yes with its own signature counts. */
+/** The yes from the scanner that lasts longest, also when it has ended. It looks at an image again and again, and only a yes with its own signature counts. */
 export async function lastReady(pave: Pave, app: string, image: string): Promise<Ready | undefined> {
   const said = await pave.github.with('security-scanning', { attestations: 'read' }).get(`/attestations/${image}?per_page=100&predicate_type=${encodeURIComponent(READY)}`), bundles = (said?.attestations ?? []).map((one: any) => one.bundle).filter(Boolean)
   if (bundles.length === 0) return undefined
@@ -90,8 +90,8 @@ export async function lastReady(pave: Pave, app: string, image: string): Promise
 export const readyOf = async (pave: Pave, app: string, image: string): Promise<Ready | undefined> => { const last = await lastReady(pave, app, image); return last && lasts(last.until) ? last : undefined }
 /** Does it count now, and for some hours more? */
 export const lasts = (end: string | undefined, hours = 0): boolean => end !== undefined && Date.parse(end) > Date.now() + hours * 60 * MINUTE
-/** Porthos looks at this image. Asked twice it looks twice, and that changes nothing. */
-export const askPorthos = (pave: Pave, job: Job) => pave.github.with('security-scanning', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app: job.row.app, image: job.input.image, record: job.record } })
+/** The scanner looks at this image. Asked twice it looks twice, and that changes nothing. */
+export const askScanner = (pave: Pave, job: Job) => pave.github.with('security-scanning', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app: job.row.app, image: job.input.image, record: job.record } })
 
 export function imageSteps(pave: Pave): Record<string, Handler> {
   /** Another image of this app came after this one. Pave never puts an older one over a newer one. */
@@ -118,7 +118,7 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
     const team = org.owned.get(app)?.team
     if (file.name !== app || file.owner !== team) throw new End('refused', `app.yaml says ${file.name} of ${file.owner}, and company-org says ${app} of ${team}. Both have to say the same`)
     const turn = await bring(pave.github, job, {
-      repository: 'platform-deployments', title: `Release ${app} ${draft.version} to ${environment}`, waits: 'the check of pave-approval',
+      repository: 'platform-deployments', title: `Release ${app} ${draft.version} to ${environment}`, waits: 'the check of the approval service',
       text: [`${full(org, job.row.person)} merged this change, and the build is signed.`, `Image ${image}, from commit ${commit.slice(0, 7)}.`],
       files: async main => {
         const text = await main(cellPath(app, environment)), before = text === undefined ? undefined : parse(text)
@@ -146,28 +146,28 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
     return turn
   }
 
-  /** Porthos looks at this image. When Pave dies right after the call, a second look begins. It changes nothing. */
+  /** The scanner looks at this image. When Pave dies right after the call, a second look begins. It changes nothing. */
   const look: Handler = async job => {
     const had = await readyOf(pave, job.row.app!, job.input.image)
-    if (!had && !job.kept) { job.say('pave', 'asked-porthos', {}); return { wait: 0, for: 'Porthos', keep: { asked: true } } }     // written first, so the record knows it also when Pave dies now
+    if (!had && !job.kept) { job.say('pave', 'asked-scanner', {}); return { wait: 0, for: 'the scanner', keep: { asked: true } } }     // written first, so the record knows it also when Pave dies now
     if (had) return { done: {} }
-    await askPorthos(pave, job)
+    await askScanner(pave, job)
     return { done: { at: new Date(Date.now()).toISOString() } }
   }
 
   const ready: Handler = async job => {
     await older(job)
     const yes = await readyOf(pave, job.row.app!, job.input.image)
-    if (yes) { job.say('porthos', 'ready', yes); return { done: yes } }
+    if (yes) { job.say('scanner', 'ready', yes); return { done: yes } }
     // A no is an answer too, and so is "I could not look". The clocks of GitHub and ours may differ by a moment.
     const asked = Date.parse(job.results.look.at ?? new Date(Date.now()).toISOString()), said = await saidOf(pave, job.row.app!, job.input.image, asked - MINUTE)
-    if (said?.answer === 'holds') { job.say('porthos', 'holds', {}); return { done: { holds: true } } }
+    if (said?.answer === 'holds') { job.say('scanner', 'holds', {}); return { done: { holds: true } } }
     if (Date.now() - asked < 30 * MINUTE) {
       const sent: number = job.kept?.sent ?? asked
-      if (notSigned(said) && Date.now() - sent > 5 * MINUTE) { await askPorthos(pave, job); return { wait: 15, for: 'Porthos, which looks once more', keep: { sent: Date.now() } } }
-      if (notSigned(said) || said?.answer !== 'not-looked') return { wait: 15, for: 'Porthos', keep: { sent } }
+      if (notSigned(said) && Date.now() - sent > 5 * MINUTE) { await askScanner(pave, job); return { wait: 15, for: 'the scanner, which looks once more', keep: { sent: Date.now() } } }
+      if (notSigned(said) || said?.answer !== 'not-looked') return { wait: 15, for: 'the scanner', keep: { sent } }
     }
-    job.say('pave', 'waits', { for: `Porthos ${said ? 'could not look' : 'does not answer'}. Two people may sign in its place, one of them from Security` })
+    job.say('pave', 'waits', { for: `the scanner, which ${said ? 'could not look' : 'does not answer'}. Two people may sign in its place, one of them from Security` })
     return { done: { silent: true } }
   }
 

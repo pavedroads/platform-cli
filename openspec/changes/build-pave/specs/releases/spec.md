@@ -6,10 +6,10 @@ How a version reaches every customer, and comes back.
 ## ADDED Requirements
 
 ### Requirement: A merged change reaches staging by itself
-Pave SHALL start each image built from `main` in development and, once it is healthy and answers, in staging. Then it asks Porthos to look. In both a job runs twice: the second run must change nothing.
+Pave SHALL start each image built from `main` in development and, once it is healthy and answers, in staging. Then it asks our scanner to look. In both a job runs twice: the second run must change nothing.
 
 #### Scenario: Ready before anybody asks
-- **WHEN** Leila's change had 30 healthy minutes in staging, and Porthos says ready
+- **WHEN** Leila's change had 30 healthy minutes in staging, and the scanner says ready
 - **THEN** the status says "v1.1.0 can go to production"
 
 ### Requirement: A promote checks, freezes and asks

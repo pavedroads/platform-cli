@@ -1,6 +1,6 @@
 // A card in the Inbox of a team: an issue in one of its repositories, which its board takes in by itself (`company-org/boards`). One for each thing to do, never a second one.
 // Boards and issues are public, so nothing private stands in a card. It leads to the run record, which only the team and Security can read.
-import { isRobot } from '@pavedroads/specs/words'
+import { isRobot } from '@pavedroads/company-specs/words'
 import type { Pave } from './pave.ts'
 import type { Handler } from './steps.ts'
 
@@ -17,7 +17,7 @@ export function cardSteps(pave: Pave): Record<string, Handler> {
   return {
     card: async job => {
       const { repository, title, text } = job.input, last = `Run record: ${job.record}`, repo = pave.github.with(repository, { issues: 'write' })
-      const had = ((await repo.get('/issues?state=all&per_page=100') ?? []) as any[]).find(one => isRobot(one.user, 'pave') && String(one.body).split('\n').includes(last))
+      const had = ((await repo.get('/issues?state=all&per_page=100') ?? []) as any[]).find(one => isRobot(one.user, 'platform') && String(one.body).split('\n').includes(last))
       const made = had ?? await repo.post('/issues', { title, body: [...text, '', last].join('\n') })
       job.say('pave', 'card-written', { repository: await repo.called(), issue: made.number })
       return { done: { issue: made.number } }

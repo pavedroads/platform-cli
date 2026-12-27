@@ -47,7 +47,7 @@ async function scene(t: TestContext) {
   const requests = (repository: string) => w.github.repo(repository).pulls.filter(pull => pull.head.startsWith('pave/')).map(pull => `${pull.title}${pull.merged ? '' : pull.state === 'open' ? ', open' : ', closed'}`), copies = new Copies(pave), asks = async () => (await pave.records.sql`select 1 from records where ask = 'dependabot'`).length
   return {
     w, pave, news, requests, asks, look: () => copies.look(),
-    /** Looks until nothing new comes, and everything that follows from it. pave-approval lets each copy in without a person. */
+    /** Looks until nothing new comes, and everything that follows from it. The approval service lets each copy in without a person. */
     round: async () => {
       for (let had = -1; had !== await asks();) {
         had = await asks(); await copies.look()

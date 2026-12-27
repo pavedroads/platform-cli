@@ -68,7 +68,7 @@ export type App = {
   parts: Part[]
   cost: Card<Bill>
   lastChange: Card<Change>
-  porthos: Card<{ ready: boolean; looked: Time; open?: number }>
+  scanner: Card<{ ready: boolean; looked: Time; open?: number }>
   /** Without figures: Pave knows only that the app may call this partner. */
   partners: { name: Name; calls?: number; failed?: number; cost?: Pounds }[]
   links: { board?: string; wiki?: string; runbook?: string; code?: string }
@@ -162,7 +162,7 @@ export type Version = Yes & {
 /** GET /v1/apps/{app}/security */
 export type Security = {
   asOf: Time
-  porthos: Card<{ ready: boolean; version?: string; looked: Time; until?: Time }>
+  scanner: Card<{ ready: boolean; version?: string; looked: Time; until?: Time }>
   findings: Card<{ list: Finding[] }>
   exceptions: { rule: string; record: string; reason: string; protects: string; ends: string }[]
   rules: Card<{ list: { rule: string; says: string; answer: 'passed' | 'exception' | 'open' }[] }>

@@ -3,7 +3,7 @@
 import { createHash, createPublicKey, generateKeyPairSync, randomBytes, sign, verify, type KeyObject } from 'node:crypto'
 import { createServer, type IncomingMessage } from 'node:http'
 import { crc32, deflateRawSync, gzipSync } from 'node:zlib'
-import { robots } from '@pavedroads/specs/words'
+import { robots } from '@pavedroads/company-specs/words'
 
 type Tree = Map<string, string>
 export type Commit = { sha: string; tree: Tree; parents: string[]; message: string; by: string; at: string }
@@ -31,7 +31,7 @@ export class StandInGitHub {
   readonly tokens = new Map<string, Given>()
   readonly asked: { method: string; path: string; status: number; app?: string }[] = []
   /** Accounts and their numbers, as `GET /users/{name}` tells them. A robot has its real one. */
-  readonly accounts = new Map<string, number>([['a-real-account', 12345678], ['dependabot[bot]', robots.dependabot], ['github-actions[bot]', robots['github-actions']], ...(['pave', 'pave-approval', 'org-admin', 'org-settings', 'security-scanning'] as const).map((app): [string, number] => [`pavedroads-${app}[bot]`, robots[app]])])
+  readonly accounts = new Map<string, number>([['a-real-account', 12345678], ['dependabot[bot]', robots.dependabot], ['github-actions[bot]', robots['github-actions']], ...(['platform', 'approval', 'org-admin', 'org-settings', 'security-scanning'] as const).map((app): [string, number] => [`pavedroads-${app}[bot]`, robots[app]])])
   /** An account as GitHub shows it with whatever it did. Whoever stands nowhere above has a number that nobody else has. `a-name#7` is an account that has this name now, and the number 7. */
   readonly account = (by: string): { login: string; id: number } => { const [login = '', number] = by.split('#'); return { login, id: Number(number ?? this.accounts.get(login.toLowerCase()) ?? 1_000_000_000 + Number.parseInt(sha1(login).slice(0, 7), 16)) } }
   private readonly commitOf = (c: Commit) => ({ sha: c.sha, commit: { message: c.message, tree: { sha: c.sha }, committer: { date: c.at } }, author: this.account(c.by), parents: c.parents.map(sha => ({ sha })) })
@@ -116,7 +116,7 @@ export class StandInGitHub {
     return at
   }
 
-  /** What pave-approval, or a workflow, says about a commit. */
+  /** What the approval service, or a workflow, says about a commit. */
   check(name: string, head: string, check: string, conclusion: string | null, app = 15368, more: object = {}): Check {
     const repo = this.repo(name), made: Check = { id: ++this.count, name: check, head, app, status: conclusion ? 'completed' : 'in_progress', conclusion, ...more }
     repo.checks.push(made)
