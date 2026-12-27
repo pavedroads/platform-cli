@@ -219,6 +219,9 @@ export class StandInGitHub {
       const ref = String(body.ref).replace(/^refs\//, '')
       if (repo.refs.has(ref)) return no(422, 'Reference already exists')
       if (!repo.commits.has(body.sha)) return no(422, 'Object does not exist')
+      // By GitHub's list of rights, and not seen by us yet: a tag or a branch wants `workflows` when no branch has the workflow files of that commit any more.
+      const flows = (sha: string) => JSON.stringify([...repo.commits.get(sha)!.tree].filter(([path]) => path.startsWith('.github/workflows/')).sort())
+      if (given?.may.workflows !== 'write' && ![...repo.refs].some(([name, sha]) => name.startsWith('heads/') && flows(sha) === flows(body.sha))) return shut
       ref.startsWith('heads/') ? this.move(repo, ref.slice(6), body.sha) : repo.refs.set(ref, body.sha)
       return ok({ ref: body.ref, object: { sha: body.sha } }, 201)
     }

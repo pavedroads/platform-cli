@@ -163,9 +163,9 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     return { ...turn, keep: { ...turn.keep, looks, end } }
   }
 
-  /** The tag stands on the commit that was built and agreed to, whatever the draft says by now. */
+  /** The tag stands on the commit that was built and agreed to, whatever the draft says by now. When main has other workflow files by then, GitHub wants the right to them for this tag. */
   const publish: Handler = async job => {
-    const { version, commit } = job.input, repo = github(job.row.app!), tag = `refs/tags/${version}`
+    const { version, commit } = job.input, repo = pave.github.with(job.row.app!, { contents: 'write', workflows: 'write' }), tag = `refs/tags/${version}`
     try { await repo.post('/git/refs', { ref: tag, sha: commit }) } catch (error) {
       if (!(error instanceof Refused) || error.status !== 422) throw error
       const there = (await repo.get(`/git/ref/tags/${version}`))?.object.sha

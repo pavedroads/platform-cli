@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { test, type TestContext } from 'node:test'
 import { StandInGitHub, standInKeyService } from '../../test/github.ts'
 import { GitHub, Refused, Silent, askedBy, keyService, type Rights } from '../github.ts'
@@ -35,6 +37,15 @@ test('one token serves the steps with the same repository and rights, until shor
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 56 * 60_000 })
   await repo.get('')
   assert.equal(asked('POST', /access_tokens/).length, 4)
+})
+
+test('an answer that has begun gets the time that its reader wants: a file of a hundred megabytes needs more than a list', async t => {
+  const { github } = await scene(t, { long: 200, short: 100 }), slow = createServer((_, answer) => { answer.write('the first half'); setTimeout(() => answer.end(' and the other one'), 500) })
+  await new Promise<void>(done => slow.listen(0, '127.0.0.1', done))
+  t.after(() => { slow.closeAllConnections(); slow.close() })
+  const read = async (more?: { rest: number }) => (await github.send('GET', `http://127.0.0.1:${(slow.address() as AddressInfo).port}/file`, {}, undefined, more)).text()
+  await assert.rejects(read())
+  assert.equal(await read({ rest: 5_000 }), 'the first half and the other one')
 })
 
 test('a token that GitHub took back is replaced once', async t => {

@@ -20,6 +20,27 @@ test('Ines begins alone', async t => {
   assert.match(ran.out, /Merchants is ready\. You lead it\.\nIts board: pave team open merchants\. Its wiki: pave team open merchants --wiki$/)
 })
 
+test('An ask for a new team leads to its run record: there is no such team before Security has agreed', async t => {
+  const { it, pave } = await platform(t)
+  it.person = 'ines-carvalho'
+  await pave('login')
+  const ran = await pave('team create merchants --buddy checkout --purpose "Looks after our merchants"')
+  assert.equal(ran.exit, 10, ran.err)
+  assert.match(ran.out, /Look again: pave why T?R-\d+$/)
+})
+
+test('Whoever ends a team says why, and a person who leaves is out within the same minutes in the help and in the answer', async t => {
+  const { it, pave } = await platform(t)
+  it.contract = new Contract()
+  await pave('login')
+  const bare = await pave('team retire checkout')
+  assert.deepEqual([bare.exit, bare.err], [3, '--reason is missing. Why?\nAdd --reason "…"'])
+  assert.equal((await pave('team retire checkout --reason "Its work goes to Settlement"')).exit, 10)
+  assert.deepEqual(it.contract.asked.findLast(ask => ask.method === 'POST')!.body, { reason: 'Its work goes to Settlement' })
+  const minutes = (text: string) => /every door is closed within (\w+) minutes/i.exec(text)?.[1]
+  assert.deepEqual([minutes((await pave('team remove owen-price --wait')).out), minutes((await pave('team remove --help')).out)], ['five', 'five'])
+})
+
 test('Somebody without a team hears how to get into one', async t => {
   const { it, pave } = await platform(t)
   it.person = 'ines-carvalho'

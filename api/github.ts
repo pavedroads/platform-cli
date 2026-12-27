@@ -168,8 +168,8 @@ export class GitHub {
     for (const [old, { text }] of this.seen) { if (this.kept <= LARGEST_MEMORY) return; this.seen.delete(old); this.kept -= text.length }
   }
 
-  /** Everything goes through here, so nothing is asked while GitHub wants to be left alone. */
-  async send(method: string, url: string, headers: Record<string, string>, body?: unknown, led = false): Promise<Response> {
+  /** Everything goes through here, so nothing is asked while GitHub wants to be left alone. `rest`: how long an answer that has begun may take. A large file needs more than a list. */
+  async send(method: string, url: string, headers: Record<string, string>, body?: unknown, { led = false, rest = this.settings.patience.long } = {}): Promise<Response> {
     if (this.quietUntil > Date.now()) throw this.wait()
     const look = this.hangs, { long, short } = this.settings.patience
     if (look && this.looking) throw new Silent('GitHub does not answer')
@@ -188,7 +188,7 @@ export class GitHub {
       this.hangs ||= performance.now() - began >= short        // one that refuses at once costs nobody any time
       throw new Silent('GitHub does not answer')
     } finally { clearTimeout(over); if (look) this.looking = false }
-    setTimeout(() => stop.abort(), long).unref()               // the rest of the answer
+    setTimeout(() => stop.abort(), rest).unref()
     if (answer.status >= 500) { await answer.body?.cancel(); throw new Silent(`GitHub answers ${answer.status}`) }
     if (answer.status === 429 || answer.status === 403) {
       const wait = Number(answer.headers.get('retry-after') ?? NaN), none = answer.headers.get('x-ratelimit-remaining') === '0'
@@ -200,7 +200,7 @@ export class GitHub {
     }
     // A repository that has another name by now: GitHub says where it is. `fetch` would make a question out of a change there, and a list that comes back looks like a yes.
     const there = method !== 'GET' && !led && answer.status >= 301 && answer.status <= 308 ? answer.headers.get('location') : null
-    if (there && new URL(there, url).origin === new URL(url).origin) { await answer.body?.cancel(); return this.send(method, new URL(there, url).href, headers, body, true) }
+    if (there && new URL(there, url).origin === new URL(url).origin) { await answer.body?.cancel(); return this.send(method, new URL(there, url).href, headers, body, { led: true, rest }) }
     return answer
   }
 }

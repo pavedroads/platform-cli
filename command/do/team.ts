@@ -19,7 +19,7 @@ export async function create(input: Input): Promise<Output> {
   // What comes with a team is in the plan alone, so it is read first.
   if (!input.plan) for (const step of (await change<{ would: string[] }>('/v1/teams', ask, { plan: true })).body.would) input.say(`+ ${step}`)
   return asked(input, '/v1/teams', ask, {
-    again: again(team), done: () => [`${title(team)} is ready. You lead it.`, `Its board: pave team open ${team}. Its wiki: pave team open ${team} --wiki`],
+    again: said => `pave why ${said.record}`, done: () => [`${title(team)} is ready. You lead it.`, `Its board: pave team open ${team}. Its wiki: pave team open ${team} --wiki`],
   })
 }
 
@@ -41,7 +41,7 @@ export async function move(input: Input): Promise<Output> {
   return person(input, { to }, from, `${whom(input)} is in ${title(to)} now.`)
 }
 export async function remove(input: Input): Promise<Output> {
-  return person(input, { leaves: true }, await myTeam(input), `${whom(input)} has left us. Every door is closed within ten minutes.`)
+  return person(input, { leaves: true }, await myTeam(input), `${whom(input)} has left us. Every door is closed within five minutes.`)
 }
 export async function away(input: Input): Promise<Output> {
   const person = input.args.person?.replace(/^@/, '') ?? (signedIn() ?? await login({ say: input.say })).account, team = await myTeam(input)
@@ -52,8 +52,8 @@ export async function away(input: Input): Promise<Output> {
 }
 export async function retire(input: Input): Promise<Output> {
   const team = input.args.team
-  if (!team) throw yours('Which team?', 'For example: pave team retire merchants')
-  return asked(input, `/v1/teams/${team}/retire`, { reason: input.flags.reason }, { again: again(team), done: () => [`${title(team)} has ended. Its board and wiki can still be read.`] })
+  if (!team) throw yours('Which team?', 'For example: pave team retire merchants --reason "Its work goes to Checkout"')
+  return asked(input, `/v1/teams/${team}/retire`, { reason: await need(input, 'reason', 'Why?') }, { again: again(team), done: () => [`${title(team)} has ended. Its board and wiki can still be read.`] })
 }
 
 type Team = {

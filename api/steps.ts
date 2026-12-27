@@ -22,7 +22,7 @@ export class End extends Error {
 }
 
 const AGAIN = [5, 30, 120, 300]                 // seconds until the next try
-const GIVE_UP = 24 * 3600                       // a mistake of ours that lasts so long ends the ask
+const GIVE_UP = 24 * 3600_000                   // milliseconds: a mistake of ours that lasts a day ends the ask
 type Waiting = { record: string; n: number; name: string; input: any; result: any; tries: number; first: Date }
 
 export class Steps {

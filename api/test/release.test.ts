@@ -54,8 +54,8 @@ test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what w
   const todo = async () => [(await w.call(program, 'yuki-tanaka', 'GET', '/v1/waiting')).body.waits, (await w.call(program, 'leila-haddad', 'GET', '/v1/teams/checkout')).body.waits.list].map(list => list.some((one: any) => one.record === record))
   assert.deepEqual(await todo(), [true, true])
 
-  // Something moves after the question: Owen merges, and a thief points the draft to a branch.
-  w.github.commit('product-api-refunds', { 'src/more.ts': 'later' }, 'One more')
+  // Something moves after the question: Owen merges, also a newer shared build, and a thief points the draft to a branch.
+  w.github.commit('product-api-refunds', { 'src/more.ts': 'later', '.github/workflows/ci.yml': 'uses: the next version of our shared build' }, 'One more')
   page(w, 'v1.1.0').target_commitish = 'main'
   await sofia(w, program, record)
   await w.until('Git names it', () => production(w).version === 'v1.1.0')
