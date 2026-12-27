@@ -38,7 +38,7 @@ export async function whereBack(pave: Pave, app: string, stand: Stand, wanted?: 
   if (back && (did || state!.step !== 'latest')) throw new No(409, `${app} ${state!.step === 'latest' ? 'is back at' : 'goes back to'} ${back.version} already${did ? `: ${did}` : ''}. Is ${back.version} ill too? There is no older version to go to, so stop the app then`, '/no/already-under-way/', { ...(did ? { record: did } : {}), fix: `pave app pause ${app}` })
   if (!to || !from) throw limit(`${app} has no earlier healthy version to go back to`, '/no/too-old-to-go-back-to/', { fix: `pave app pause ${app}` })
   if (wanted && wanted !== to.version) throw limit(`Only the last two healthy versions can come back at once. That is ${to.version}`, '/no/too-old-to-go-back-to/', { fix: `pave release rollback ${app}` })
-  const known = await pave.guardrails().catch(error => { if (error.status === 503) return undefined; throw error })
+  const known = await pave.securityGuardrails().catch(error => { if (error.status === 503) return undefined; throw error })
   if (known?.blocked.has(to.image)) throw limit(`${to.version} is blocked, so nothing goes back to it`, '/no/too-old-to-go-back-to/', { ask: 'security', fix: `pave app pause ${app}` })
   return { from, to }
 }

@@ -19,7 +19,7 @@ const MINUTE = 60_000
 export type Built = { image: string; commit: string; build: string }          // build: the version of the shared build
 
 export const takeImage = (pave: Pave): Take => async (asked, from) => {
-  if ((await pave.guardrails()).blocked.has(asked.image!)) { pave.log({ level: 'warn', app: from.repository, text: `${asked.image} is blocked` }); return undefined }
+  if ((await pave.securityGuardrails()).blocked.has(asked.image!)) { pave.log({ level: 'warn', app: from.repository, text: `${asked.image} is blocked` }); return undefined }
   const about: Built = { image: asked.image!, commit: from.commit, build: from.build }
   const { record } = await pave.records.begin({
     ask: 'image', app: from.repository, team: from.team, person: from.person, what: { ...about, run: from.run }, caller: 'github', key: String(from.run),

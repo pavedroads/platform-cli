@@ -26,7 +26,7 @@ export const ARCHETYPES: Record<string, string> = {
   'start/node/types/job/app.yaml': 'apiVersion: pavedroads.dev/v1\nkind: App\nname: starter-app\nowner: starter-team\npurpose: Purpose of the app\ntier: starter-tier\ndata: starter-data\ncomponents:\n  starter-type:\n    type: job\n    schedule: by hand\n    uses: [db]\n    objectives: {within: 10 minutes}\nresources:\n  db: {type: database, purpose: Which days are done, keep: 1 year}\n',
   'start/node/types/api/src/main.ts': "console.log('starter-app answers')\n", 'start/node/types/worker/src/main.ts': "console.log('starter-app works')\n",
 }
-export const GUARDRAILS: Record<string, string> = {
+export const SECURITY_GUARDRAILS: Record<string, string> = {
   'rules/sec-01.yaml': 'apiVersion: pavedroads.dev/v1\nkind: Rule\nname: sec-01\nowner: security\nsays: Only images that carry our signature\n',
   'rules/sec-04.yaml': 'apiVersion: pavedroads.dev/v1\nkind: Rule\nname: sec-04\nowner: security\nsays: No serious flaw past its limit\n',
   'build-versions.yaml': 'app: [v1.3.0]\ntool: [v1.3.0]\nrepository: [v1.3.0]\n', 'blocked.yaml': '[]\n',

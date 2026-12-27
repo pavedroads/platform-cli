@@ -85,7 +85,7 @@ export class News {
     const [row] = await sql<{ mark: string }[]>`select mark from seen where source = ${`runs:${repository}`}`, done: string[] = row ? JSON.parse(row.mark) : []
     const open = fresh.filter(run => !done.includes(runKey(run))).reverse(), over: string[] = []        // the oldest first
     if (open.length === 0) return
-    const { accepted } = await pave.guardrails()
+    const { accepted } = await pave.securityGuardrails()
     for (const run of open) {
       // Whoever takes a new version of the shared build too early loses nothing: such a run is not ticked off, so it goes on by itself once that version counts.
       const key = runKey(run), version = waitsFor(run, repository, accepted)

@@ -44,7 +44,7 @@ function fromCalendar(text: string, home: (who: string) => Home | undefined): En
 
 /** Every end that is near today, with its cards. A file that nobody can read holds up no other. */
 export async function* nearEnds(pave: Pave): AsyncGenerator<End> {
-  const org = await pave.org(), { files } = await pave.guardrails(), apps = [...org.owned].filter(([, line]) => !line.retired)
+  const org = await pave.org(), { files } = await pave.securityGuardrails(), apps = [...org.owned].filter(([, line]) => !line.retired)
   const read = (path: string, text: string): any => { try { return parse(text) ?? {} } catch (error: any) { pave.log({ level: 'warn', file: path, text: error.message }); return {} } }
   /** An agent has no repository of its own. Its team works in `platform-agents`. */
   const home = (who: string): Home | undefined => { const repository = who.startsWith('agent/') ? 'platform-agents' : who, team = org.owned.get(repository)?.team; return team && !org.owned.get(repository)?.retired ? { repository, team } : undefined }

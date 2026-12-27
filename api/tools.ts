@@ -91,7 +91,7 @@ async function fileOf(pave: Pave, tool: string, id: number): Promise<Buffer> {
 export async function whatStands(pave: Pave, tool: string, record: string, { version, commit, draft: id, since }: Wanted, said: Made & { build: string }): Promise<Made> {
   const all = await versions(pave, tool), draft = all.find(one => one.id === id), repo = pave.github.with(tool, { contents: 'write' })
   if (!draft?.draft || draft.version !== version || draft.commit !== commit || draft.record !== record) throw no(`Somebody changed the draft ${version}. Ask again`)
-  const { accepted, blocked } = await pave.guardrails(true), before = all.find(one => isOut(one) && one.version === since)
+  const { accepted, blocked } = await pave.securityGuardrails(true), before = all.find(one => isOut(one) && one.version === since)
   if (!accepted.tool?.includes(said.build)) throw no(`${version} was built with ${said.build} of our shared build, and that one does not count`)
   // A commit that main never had, or one that is older than the version before, is not the next version.
   if (!['ahead', 'identical'].includes((await repo.get(`/compare/${commit}...main`))?.status)) throw no(`The commit of ${version} is not on main`)

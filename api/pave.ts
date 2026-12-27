@@ -53,7 +53,7 @@ export class Pave {
 
   address(name: string): string { return `http://${name}.${this.settings.base}` }
   page(record: string): string { return `${this.address('portal')}/records/${record}` }
-  yesPage(record: string): string { return `${this.address('approve')}/requests/${record}` }
+  approvalPage(record: string): string { return `${this.address('approve')}/requests/${record}` }
   /** Where a person can open this app, or its test copy for a pull request, the best address first. Empty: it has no page there. Whoever shows an address of an app asks here. */
   opensAt(cell: Opens, pullRequest?: number): string[] { return pagesOf(cell, placeOf(cell, pullRequest)).map(name => this.address(name)) }
 
@@ -90,7 +90,7 @@ export class Pave {
   }
 
   /** The versions of our shared builds that count, and the images that nobody may start. */
-  async guardrails(newest = false): Promise<{ accepted: Record<string, string[]>; blocked: Set<string>; files: Map<string, string> }> {
+  async securityGuardrails(newest = false): Promise<{ accepted: Record<string, string[]>; blocked: Set<string>; files: Map<string, string> }> {
     const { files } = await this.ours.main('security-guardrails', newest)
     return { accepted: parse(files.get('build-versions.yaml') ?? '') ?? {}, blocked: new Set((parse(files.get('blocked.yaml') ?? '') ?? []).map(String)), files }
   }

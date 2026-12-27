@@ -42,7 +42,7 @@ export async function candidate(pave: Pave, org: Org, app: string, plan = false)
   }
   const stand = await pave.maps.read(app, 'staging'), minutes = healthyFor(stand, image)
   if (minutes < 30) notYet(minutes === 0 ? `${staging.version} is not healthy in staging` : `${staging.version} is healthy in staging for ${Math.floor(minutes)} minutes. It needs 30`, '/no/not-healthy-yet/', { fix: minutes === 0 ? `See: pave app status ${app}` : `Ask again in ${Math.ceil(30 - minutes)} minutes` })
-  if ((await pave.guardrails(true)).blocked.has(image)) throw no(`The image of ${staging.version} is blocked. Security says why`, '/rules/sec-01/', { ask: 'security' })
+  if ((await pave.securityGuardrails(true)).blocked.has(image)) throw no(`The image of ${staging.version} is blocked. Security says why`, '/rules/sec-01/', { ask: 'security' })
 
   const [made] = await pave.records.sql<{ record: string; input: any; looked: Date | null }[]>`
     select r.record, s.input, (select max(e.at) from entries e where e.record = r.record and e.what = 'asked-scanner') as looked from records r join steps s using (record) where r.ask = 'image' and r.app = ${app} and s.name = 'proofs' and s.input->>'image' = ${image} order by r.asked_at desc limit 1`
@@ -68,7 +68,7 @@ export async function candidate(pave: Pave, org: Org, app: string, plan = false)
 
 /** Every app and partner it calls has to be there, and open to it. */
 async function doors(pave: Pave, app: string, cell: Cell, no: (message: string, page: string, more?: object) => No): Promise<void> {
-  const files = (await pave.guardrails()).files, today = new Date(Date.now()).toISOString().slice(0, 10)
+  const files = (await pave.securityGuardrails()).files, today = new Date(Date.now()).toISOString().slice(0, 10)
   for (const other of new Set(Object.values(cell.components).flatMap(part => part.calls ?? []))) {
     const partner = /^partner\/(.+)$/.exec(other)?.[1]
     if (partner) {

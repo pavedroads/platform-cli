@@ -73,7 +73,7 @@ export const once = (handle: (call: Call) => Promise<Answer>) => async (call: Ca
 export async function answered(pave: Pave, record: string, { usually, yes, more, done, notYet }: Record<string, any>, joined: boolean): Promise<Answer> {
   await Promise.race([pave.steps.go(record), new Promise(later => setTimeout(later, 4_000).unref())])
   const row = (await pave.records.row(record))!, waits = await pave.steps.waitsFor(record)
-  const page = yes && row.state === 'open' ? pave.yesPage(record) : pave.page(record)
+  const page = yes && row.state === 'open' ? pave.approvalPage(record) : pave.page(record)
   if (row.state === 'refused' || row.state === 'failed') throw new No(422, String((await pave.records.entries(record)).at(-1)?.data.text ?? 'It did not work'), pave.page(record), { record })
   if (waits?.failing) throw new No(503, `${waits.says?.replace(/\. It is not you$/, '')}. It is not you`, '/no/our-turn/', { ...(done ? { done } : {}), ...(notYet ? { notYet } : {}), record })
   return { status: 202, body: { record, page, waitsFor: waits?.for ?? '', usually, ...(joined ? { message: row.state === 'open' ? `${record} goes on by itself.${waits?.for ? ` Waiting for ${waits.for}.` : ''} It is not you` : `${record} has its end: ${row.state}` } : {}), ...more } }
@@ -207,7 +207,7 @@ async function move(call: Call): Promise<Answer> {
 async function partner(call: Call): Promise<Answer> {
   const { pave, org } = call, ask = readPartner(call.body), team = teamOf(org, ask.app)
   mine(call, team, ask.app)
-  const text = (await pave.guardrails()).files.get(`partners/${ask.partner}.yaml`), there = text === undefined ? undefined : parse(text), open = there?.openTo?.[ask.app]
+  const text = (await pave.securityGuardrails()).files.get(`partners/${ask.partner}.yaml`), there = text === undefined ? undefined : parse(text), open = there?.openTo?.[ask.app]
   if (!there && (!ask.purpose || !ask.addresses)) throw wrong(`${ask.partner} is new. Say what it does for us, and its address in each environment`, '/paths/connect-a-partner/')
   // The same way once more would cost Security a look and change nothing. Other data, an address, a way back or another last day is something new, and near its end the same ask lets it last longer.
   const same = open && open.ends > dayIn(BEFORE.partner) && sorted([...open.sends].sort()) === sorted([...ask.sends].sort()) && (call.body.ends === undefined || open.ends === ask.ends) && !ask.addresses && (!ask.answers || there.calls?.includes(ask.app))
@@ -319,7 +319,7 @@ async function yes(call: Call): Promise<Answer> {
   if (row.person === call.who.name && !(row.ask === 'release' && approversOf(call.org, row.team ?? '').includes(call.who.name))) throw notYou('You asked for this. Somebody else has to agree')
   // What an agent wrote is read on the approval page, like any other change. An agent goes on when a second person types the same command: that page knows nothing about it.
   if (row.ask === 'agent-task') return { body: { page: await pageOfTask(call.pave, row, await call.pave.records.entries(row.record)) } }
-  return { body: { page: row.ask.startsWith('agent-') ? call.pave.page(row.record) : call.pave.yesPage(row.record) } }
+  return { body: { page: row.ask.startsWith('agent-') ? call.pave.page(row.record) : call.pave.approvalPage(row.record) } }
 }
 /** Whoever asked does not want it any more. It ends at once, unless somebody agreed already: then it is on its way. */
 async function takeBack(call: Call): Promise<Answer> {

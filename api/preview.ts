@@ -41,7 +41,7 @@ const pullOf = async (pave: Pave, app: string, number: number): Promise<any> => 
 
 export const takePreview = (pave: Pave): Take => async (asked, from) => {
   const { repository: app, team, person, run, commit, build } = from, image = asked.image!
-  if ((await pave.guardrails()).blocked.has(image)) { pave.log({ level: 'warn', app, text: `${image} is blocked` }); return undefined }
+  if ((await pave.securityGuardrails()).blocked.has(image)) { pave.log({ level: 'warn', app, text: `${image} is blocked` }); return undefined }
   const pull = from.pull ? await pullOf(pave, app, from.pull) : undefined
   if (pull?.state !== 'open' || !ours(await pave.org(), pull)) return undefined
   const about = { image, commit, build, pull: pull.number }

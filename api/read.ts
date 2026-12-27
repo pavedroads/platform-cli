@@ -48,7 +48,7 @@ async function waiting({ pave, org, who }: Call): Promise<Answer> {
   const saidYes = (row: { said: string[] }, team: string) => row.said.some(name => ['approver', team].includes(org.teams.get(team)?.members[name]?.role ?? ''))
   const mine = rows.filter(row => /a yes/.test(row.input.waits) && (['look', 'secret', 'run'].includes(row.input.kind) ? askedFor(org, row.team ?? '', row.person).includes(who.name)
     : (row.input.waits !== 'a yes from Security' && who.teams.some(t => t.team === row.team && ['approver', t.team].includes(t.role) && !saidYes(row, t.team))) || (/Security/.test(row.input.waits) && who.security) || (row.input.to && who.teams.some(t => t.team === row.input.to && t.role === 'approver' && !saidYes(row, t.team)))))
-  return { body: { waits: [...mine.map(row => ({ record: row.record, what: sentenceOf(org, row), app: row.app ?? undefined, since: row.asked_at.toISOString(), page: pave.yesPage(row.record) })), ...await agentsWait({ pave, org, who }), ...await tasksWait(pave, who)] } }
+  return { body: { waits: [...mine.map(row => ({ record: row.record, what: sentenceOf(org, row), app: row.app ?? undefined, since: row.asked_at.toISOString(), page: pave.approvalPage(row.record) })), ...await agentsWait({ pave, org, who }), ...await tasksWait(pave, who)] } }
 }
 export function sentenceOf(org: Org, row: Row & { input?: any }): string {
   const who = full(org, row.person), app = row.app ?? '', input = row.input ?? {}
@@ -63,7 +63,7 @@ export function sentenceOf(org: Org, row: Row & { input?: any }): string {
 }
 
 async function apps({ pave, org }: Call): Promise<Answer> {
-  const files = await pave.guardrails(), cells = new Map<string, Cell>()
+  const files = await pave.securityGuardrails(), cells = new Map<string, Cell>()
   for (const place of [...PLACES].reverse()) for (const cell of await pave.cells(place)) if (!cells.has(cell.app)) cells.set(cell.app, cell)
   const partners = [...files.files].filter(([path]) => path.startsWith('partners/')).map(([, text]) => parse(text)), list = [...org.owned].filter(([app, { team, retired }]) => team && !retired && (cells.has(app) || isApp(app)))
   const ways = [...cells.values()].flatMap(cell => [...new Set(Object.values(cell.components).flatMap(part => part.calls ?? []))].map(to => ({ from: cell.app, to }))).filter(({ from, to }) => {
@@ -228,7 +228,7 @@ async function releases({ pave, org, params }: Call): Promise<Answer> {
   }
   return { body: { asOf: now(), versions: out.map(show), ...(version ? { next: {
     version, label: label(version), changes: live?.main && !runs ? [] : await older(runs, commit), says: !asked ? await waits() : stand && wentBack(stand, version) || (stand && step?.step === 'calls' && !step.failing && stand.state?.next?.version === version ? await howItGoes(pave, stand, sentence(step)) : sentence(step)),
-    ...(asked ? { record: asked.row.record, ...(await asksForYes(pave, asked.row.record, asked.entries) ? { yes: pave.yesPage(asked.row.record) } : {}) } : {}), team,
+    ...(asked ? { record: asked.row.record, ...(await asksForYes(pave, asked.row.record, asked.entries) ? { yes: pave.approvalPage(asked.row.record) } : {}) } : {}), team,
   } } : {}) } }
 }
 
@@ -246,7 +246,7 @@ async function objectives({ pave, org, params }: Call): Promise<Answer> {
   } }
 }
 async function security({ pave, org, params, who }: Call): Promise<Answer> {
-  const app = params[0]!, team = teamOf(org, app), { files } = await pave.guardrails(), today = now().slice(0, 10), may = who.security || who.teams.some(t => t.team === team)
+  const app = params[0]!, team = teamOf(org, app), { files } = await pave.securityGuardrails(), today = now().slice(0, 10), may = who.security || who.teams.some(t => t.team === team)
   const exceptions = [...files].filter(([path]) => path.startsWith('exceptions/')).map(([, text]) => parse(text)).filter(one => one.app === app && String(one.ends) >= today)
   const scanner = await scannerOn(pave, app), open = await findingsOf(pave, app).catch(() => undefined), looked = 'looked' in scanner, rules = [...files].filter(([path]) => path.startsWith('rules/')).map(([, text]) => parse(text))
   // Nobody knows whether the scanner looked while GitHub is silent, because its answers lie there.
@@ -308,7 +308,7 @@ async function team({ pave, org, params, who }: Call): Promise<Answer> {
   return { body: {
     asOf: now(), name: one.name, purpose: one.purpose, buddy: one.buddy, people: Object.entries(one.members).map(([person, { role, away }]) => ({ name: full(org, person), account: person, role, ...(one.lead === person ? { lead: true } : {}), ...(org.first === person ? { onCall: true } : {}), ...(away ? { away } : {}) })),
     budget: { used: total, limit: one.budget }, apps: own.map(app => ({ name: app, ...runs(app), ...keeps(app), cost: apps.get(app) })),
-    waits: mine ? { list: open.filter(row => /a yes/.test(row.input.waits)).map(row => ({ what: sentenceOf(org, row), since: row.asked_at.toISOString(), who: yesFrom(row.input.waits), record: row.record, yes: pave.yesPage(row.record) })) } : { no: `Only ${called(one.name)} sees what waits for its yes` },
+    waits: mine ? { list: open.filter(row => /a yes/.test(row.input.waits)).map(row => ({ what: sentenceOf(org, row), since: row.asked_at.toISOString(), who: yesFrom(row.input.waits), record: row.record, yes: pave.approvalPage(row.record) })) } : { no: `Only ${called(one.name)} sees what waits for its yes` },
     morning: mine ? await morningOf(pave, one.name, own) : { no: `Only ${called(one.name)} sees its morning list` }, links: { board: 'https://github.com/orgs/pavedroads/projects', wiki: `https://github.com/pavedroads/team-${one.name}` },
   } }
 }
@@ -324,7 +324,7 @@ async function record({ pave, org, who, params }: Call): Promise<Answer> {
   const waits = row.state === 'open' ? await pave.steps.waitsFor(row.record) : undefined, address = read.entries.findLast((entry: Entry) => entry.data.address)?.data.address
   // A real account has its number beside it. Without one it is an invented person, and only then a page makes a name out of it.
   const known = (one: { person: string }): object => { const number = org.people.get(one.person)?.number; return number ? { ...one, number } : one }
-  return { body: { ...read, asked: known(read.asked), wrote: read.wrote.map(known), read: read.read.map(known), agreed: read.agreed.map(known), page: pave.page(row.record), says: sentenceOf(org, { ...row, input: read.entries[0].data }), ...(waits ? { waitsFor: waits.for, since: waits.since ?? row.asked_at.toISOString(), ...(waits.failing ? {} : { usually: await usually(pave, row, waits.for) }), ...(await asksForYes(pave, row.record, read.entries) ? { yes: pave.yesPage(row.record) } : {}) } : {}), ...(address ? { address } : {}) } }
+  return { body: { ...read, asked: known(read.asked), wrote: read.wrote.map(known), read: read.read.map(known), agreed: read.agreed.map(known), page: pave.page(row.record), says: sentenceOf(org, { ...row, input: read.entries[0].data }), ...(waits ? { waitsFor: waits.for, since: waits.since ?? row.asked_at.toISOString(), ...(waits.failing ? {} : { usually: await usually(pave, row, waits.for) }), ...(await asksForYes(pave, row.record, read.entries) ? { yes: pave.approvalPage(row.record) } : {}) } : {}), ...(address ? { address } : {}) } }
 }
 
 export const reading: Route[] = [
