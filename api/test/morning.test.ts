@@ -6,7 +6,7 @@ import { cellOf, cellText, readApp } from '../cell.ts'
 import { changesOf, names, whoDid } from '../changed.ts'
 import { APPROVAL } from '../changes.ts'
 import { morningBefore, yesFrom } from '../morning.ts'
-import { appFile, world, type World } from './world.ts'
+import { appFile, putOff, world, type World } from './world.ts'
 
 const OUTSIDE = 'pavedroads-pave-approval[bot]', PORTHOS = 'pavedroads-security-scanning[bot]', image = (letter: string) => `ghcr.io/pavedroads/refunds@sha256:${letter.repeat(64)}`
 async function scene(t: TestContext) {
@@ -137,8 +137,7 @@ test('What is new in the next version, who wrote it and who read it, and no door
   await program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.0.0', wrote: ['pave', 'org-admin'] }, caller: 'leila-haddad', key: 'first', steps: [] } as any)
   assert.equal((await get(program, '/v1/apps/refunds/releases')).versions[0].wrote, 'a-real-account')
   await sql`update records set state = 'done', ended_at = now()`
-  const { record } = await program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.1.0', image: image('b'), commit: w.github.main('product-api-refunds').sha }, caller: 'leila-haddad', key: 'k', steps: [{ name: 'production', input: { waits } }] })
-  await sql`update steps set not_before = now() + interval '1 hour', result = ${sql.json({ for: waits })} where record = ${record}`
+  const { record } = await program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.1.0', image: image('b'), commit: w.github.main('product-api-refunds').sha }, caller: 'leila-haddad', key: 'k', steps: [{ name: 'production', input: { waits } }], also: putOff({ for: waits }) })
   const during = async () => (await get(program, '/v1/apps/refunds/releases')).next
   assert.deepEqual([(await during()).says, (await during()).yes], [`Waits for ${waits}`, program.pave.yesPage(record)])
   await program.pave.records.say(record, 'sofia-marques', 'agreed', {})
@@ -164,12 +163,11 @@ test('A first version: the starter code comes from no person, and the last chang
   w.github.commit('platform-deployments', { 'apps/refunds/production.yaml': cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', 'production')
   w.github.repo('product-api-refunds').releases.push({ id: 1, tag_name: 'v1.0.0', name: 'v1.0.0', body: `Give a customer their money back\n\nImage: ${image('a')}\nCommit: ${typeof to === 'string' ? to : w.github.main('product-api-refunds').sha}\nRun record: R-2\n`, draft: false, prerelease: false, target_commitish: 'main', published_at: '2026-12-20T10:00:00Z' } as any)
   const program = await w.start(), { records } = program.pave
-  const begin = async (ask: string, what: object, person: string) => (await records.begin({ ask, app: 'refunds', team: 'checkout', person, what, caller: person, key: ask, steps: [{ name: 'x', input: {} }] } as any)).record
+  const begin = async (ask: string, what: object, person: string) => (await records.begin({ ask, app: 'refunds', team: 'checkout', person, what, caller: person, key: ask, steps: [{ name: 'x', input: {} }], also: putOff() } as any)).record
   const made = await begin('create', {}, 'leila-haddad')
-  await records.sql`update records set state = 'done', ended_at = now() - interval '2 hours' where record = ${made}`; await records.sql`update steps set not_before = now() + interval '1 hour'`
+  await records.sql`update records set state = 'done', ended_at = now() - interval '2 hours' where record = ${made}`
   assert.equal((await get(program, '/v1/apps/refunds')).lastChange.record, made)
   const asked = await begin('release', { version: 'v1.0.0', image: image('a'), wrote: ['a-real-account'] }, 'leila-haddad')
-  await records.sql`update steps set not_before = now() + interval '1 hour'`
   assert.equal((await get(program, '/v1/apps/refunds')).lastChange.record, made, 'asked for, and not there yet')
   await records.say(asked, 'pave', 'published', { version: 'v1.0.0' })
   const { lastChange } = await get(program, '/v1/apps/refunds')
