@@ -37,8 +37,11 @@ test('Who made this pull request? Its first line says an agent did, which one, a
   const merge = await step(program, task, 'POST', 'merge', { page: 'It is done' })
   assert.deepEqual([merge.status, merge.body.waitsFor, pull.state], [202, 'two people of Checkout', 'open'], 'it merges nothing by itself')
 
+  // Everybody can read the number of a task. Somebody was there first with the mark that ends our page.
+  const comments = repo().issues.find(one => one.number === pull.number)!.comments
+  comments.push({ id: 1, by: 'a-stranger', body: `<!-- ${task.toUpperCase()} -->` })
   assert.deepEqual((await step(program, task, 'POST', 'end', END)).body, { to: 'Checkout' })
-  const [page] = await w.until('the page', () => { const all = repo().issues.find(one => one.number === pull.number)!.comments; return all.length && all }) as { body: string }[]
+  const page = await w.until('the page', () => comments[1])
   assert.match(page!.body, /^An agent wrote this: upkeep/)
   assert.match(page!.body, new RegExp(`Pull request ${pull.number} is ready, and its checks are green\\. Two people of Checkout read it\\.`))
   assert.match(page!.body, /What it cost\.\*\* £0\.42\./)

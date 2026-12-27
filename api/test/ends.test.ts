@@ -33,6 +33,13 @@ test('The end of java-25 is 90 days away: Platform has a card, and Checkout hear
   assert.equal(all().length, 3, 'once, and not again each day')
 })
 
+test('Somebody else wrote an issue with the number of our next card: the card is written all the same', async t => {
+  const { github, all, look } = await scene(t, '2027-07-02'), theirs = 'A question'
+  for (const name of ['platform-images', 'product-api-payments']) github.issue(name, { title: theirs, by: 'a-stranger', body: [1001, 1002, 1003].map(number => `Run record: R-${number}`).join('\n') })
+  await look('2027-07-02')
+  assert.equal(all().filter(([, title]) => title !== theirs).length, 3)
+})
+
 test('An exception ends in seven days, a partner in sixty: the team of the app hears it once, and a new day is a new card', async t => {
   const { github, pave, all, look } = await scene(t, '2026-12-28'), file = (ends: string) => ({ 'exceptions/sec-04-payouts.yaml': `rule: SEC-04\napp: payouts\nreason: The new library breaks our file\nprotects: Nobody can call the job\nends: ${ends}\nrecord: R-1040\n` })
   github.commit('security-guardrails', file('2027-01-20'))
