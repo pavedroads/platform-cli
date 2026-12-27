@@ -38,7 +38,7 @@ The whole command:
 
 **The portal is OpenRiti's, with our own tabs.** They ask our API with the person's own sign-in, because OpenRiti would say yes to everything of ours. In OpenRiti itself people only read.
 
-**Keycloak signs people in,** at work any OIDC provider. Real people come through GitHub and the App `sign-in`, which may do nothing. GitHub's token is thrown away once name and number are read. Keycloak also asks for the second factor once more, so going back needs no approval machine. A pass lasts ten minutes, and Pave looks up at each call what its owner may do. OpenRiti never asks again, so there it lasts four.
+**Keycloak signs people in,** at work any OIDC provider. Real people come through GitHub and the App `sign-in`, which may do nothing. Keycloak keeps GitHub's token with the session. That token shows nothing that a stranger can't see, and ends after eight hours. Keycloak also asks for the second factor once more, so going back needs no approval machine. A pass lasts four minutes, and Pave looks up at each call what its owner may do. OpenRiti never asks again, so there a right ends with the pass.
 
 **Costs come from our own price list.** Looked at: OpenCost, for processor and memory only.
 

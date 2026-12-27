@@ -78,6 +78,15 @@ test('v1.1.0 comes back at night: Chloe takes refunds back at 03:12, and whoever
   assert.doesNotMatch(JSON.stringify([...w.github.repos.values()].map(repo => [repo.issues, repo.releases, repo.pulls])), /INC-209/, 'strangers can read all of this')
 })
 
+test('Somebody else wrote the mark of a release below its request first: the team hears it all the same', async t => {
+  const s = await scene(t, 'refunds', 'checkout', 'sofia-marques'), { w } = s, title = 'Release refunds v1.1.0 to production', record = await s.ask('leila-haddad'), repo = w.github.repo('platform-deployments')
+  repo.issues.find(issue => issue.number === repo.pulls.find(pull => pull.title === title)!.number)!.comments.push({ id: ++w.github.count, by: 'pavedroads-pave[bot]#4711', body: `Nothing to see here\n\n<!-- ${record} -->` })
+  await s.answer(record, 'yes', 'sofia-marques', { note: 'rehearsal' }); await s.under()
+  w.kube.healthy('refunds', 'production')
+  await s.ends(record)
+  assert.deepEqual(s.said(title).map(text => text.split('\n')[0]), ['Nothing to see here', '**refunds v1.1.0 is live**'])
+})
+
 test('Sofia asks and also says yes: the team reads who else has looked, and the run record names them', async t => {
   const s = await scene(t, 'refunds', 'checkout', 'yuki-tanaka', 'Rehearsal: Leila wrote it. Owen read the rest, Daniel read the line that opens api to partner/card-processor (reply).'), record = await s.ask('sofia-marques')
   assert.deepEqual((await s.program.pave.records.read(record))!.read, [{ person: 'owen-price', note: 'rehearsal' }, { person: 'daniel-okafor', note: 'rehearsal' }], 'whoever decides can read it there')

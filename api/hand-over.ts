@@ -1,6 +1,7 @@
 // What a task reads in its one repository, and what it hands over: one commit of the App `pave` on a branch of its own, and one pull request.
 // The words of an agent stand in a box, letter for letter, so nothing in them is a link, a name or an order.
 import { mayChange, models, wakes } from '@pavedroads/agents'
+import { isRobot } from '@pavedroads/specs/words'
 import { agentsOf } from './agents.ts'
 import { APPROVAL } from './changes.ts'
 import { Refused, type Repository } from './github.ts'
@@ -143,7 +144,7 @@ export async function tell(pave: Pave, task: Task, end: Record<string, any>, cos
   if (!number) return undefined
   const mark = `<!-- ${task.record} -->`, repo = pave.github.with(task.work.repository, { pull_requests: 'write', issues: 'write' })
   const body = [firstLine(task), '', `**How it ended.** ${sentenceOf(task, end)}`, `**What it cost.** ${cost}`, ...await whoAnswers(pave, task), page(pave, task), ...(end.page ? ['', 'In its own words:', box(String(end.page))] : []), mark].join('\n')
-  if (!(await repo.all(`/issues/${number}/comments?per_page=100`)).some(one => one.body?.includes(mark))) await repo.post(`/issues/${number}/comments`, { body })
+  if (!(await repo.all(`/issues/${number}/comments?per_page=100`)).some(one => isRobot(one.user, 'pave') && one.body?.includes(mark))) await repo.post(`/issues/${number}/comments`, { body })
   return number
 }
 /** One sentence of ours about the end of a task. */
