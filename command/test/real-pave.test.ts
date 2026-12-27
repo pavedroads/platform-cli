@@ -63,7 +63,7 @@ test('refunds starts: what docs/start.md shows is what Pave says, from the first
     for (; !over; await new Promise(done => setTimeout(done, 20))) {
       const { waitsFor } = (await w.call(program, 'leila-haddad', 'GET', '/v1/records/R-1001')).body
       if (waitsFor && !since.has(waitsFor)) since.set(waitsFor, Date.now())
-      if (waited('the check of pave-approval')) w.approve()
+      if (waited('the check of the approval service')) w.approve()
       if (waited('the repository') && !w.github.repos.has('product-api-lunch')) { w.people(); onDisk(w, 'product-api-lunch', join(folder, '.github')) }
       if (waited('the first build') && !built) { built = true; w.build('lunch') }
       w.deploy()

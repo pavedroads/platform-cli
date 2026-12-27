@@ -13,7 +13,7 @@ test('Killed after each change: one build, one tag, one version, one pull reques
   const waits = async () => (await records.sql`select 1 from steps where record = ${record} and name = 'looked-at' and state = 'done'`).length > 0
   await w.until('it waits for the yes', waits, undefined, 25)
   assert.equal(it.draft().draft, true, 'nothing comes out before the yes, however often it is killed')
-  await ask(w, life, 'pave-approval', '/v1/approval/answers', { record, answer: 'yes', by: ['tom-fischer'], note: 'no second person', commit })
+  await ask(w, life, 'approval', '/v1/approval/answers', { record, answer: 'yes', by: ['tom-fischer'], note: 'no second person', commit })
   await w.until('it ends', async () => (await records.row(record))!.state === 'done', () => it.turn(), 40)
   await w.until('Security and the archetypes get their pull requests', () => w.github.repo('security-guardrails').pulls.length > 0 && w.github.repo('platform-archetypes').pulls.length > 0, undefined, 25)
 

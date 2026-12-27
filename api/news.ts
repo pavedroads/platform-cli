@@ -1,6 +1,6 @@
 // GitHub never calls us, so Pave asks each repository what is new. A run of a workflow can leave a file with an ask in it.
 // What it may ask for follows from what GitHub says about that run, never from the file.
-import { isRobot, tools } from '@pavedroads/specs/words'
+import { isRobot, tools } from '@pavedroads/company-specs/words'
 import { isApp } from './apps.ts'
 import type { Repository } from './github.ts'
 import { sizeLabels } from './labels.ts'
@@ -29,7 +29,7 @@ export function mayAsk(run: any, repository: string, accepted: Record<string, st
   if (file === 'ci.yml' && build('app')) return onMain && run.event === 'push' ? { ask: 'image', build: build('app')! } : run.event === 'pull_request' ? { ask: 'preview', build: build('app')! } : undefined
   if (!onMain) return undefined
   // A version is asked for only by the build that Pave itself began. Whoever starts one by hand gets signatures, and no version.
-  if (file === 'ci.yml' && TOOLS.includes(repository) && build('tool')) return run.event === 'repository_dispatch' && isRobot(run.actor, 'pave') ? { ask: 'version', build: build('tool')! } : undefined
+  if (file === 'ci.yml' && TOOLS.includes(repository) && build('tool')) return run.event === 'repository_dispatch' && isRobot(run.actor, 'platform') ? { ask: 'version', build: build('tool')! } : undefined
   if (file === 'copy.yml' && repository === 'platform-images') return { ask: 'copy', build: '' }
   if (repository === 'company-org' && ['people.yml', 'settings.yml'].includes(file!)) return { ask: 'news', build: '' }
   if (repository.startsWith('team-')) return { ask: 'site', build: '' }
@@ -117,7 +117,7 @@ export class News {
   private async person(org: Org, run: any): Promise<string> {
     const one = personBehind(org, run.actor), record = /Run record: ([A-Z]+-\d+)/.exec(run.head_commit?.message ?? '')?.[1]
     if (one) return one
-    return (isRobot(run.actor, 'pave') && record && (await this.pave.records.row(record))?.person) || 'pave'
+    return (isRobot(run.actor, 'platform') && record && (await this.pave.records.row(record))?.person) || 'pave'
   }
 }
 const runKey = (run: any): string => String(run.id)

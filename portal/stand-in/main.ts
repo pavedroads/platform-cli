@@ -29,5 +29,5 @@ createServer(async (request, response) => {
   if (name === 'openriti') return openriti(request, response, url, login.check((request.headers.authorization ?? '').replace(/^Bearer /, '')))
   if (name === 'api') return api(request, response, url)
   response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-  response.end('<!doctype html><title>A yes</title><h1>The page for a yes</h1><p>A stand-in. The real one asks for your passkey.</p>')
+  response.end('<!doctype html><title>A yes</title><h1>The approval page</h1><p>A stand-in. The real one asks for your passkey.</p>')
 }).listen(port, () => console.log(`stand-ins at http://portal.${home}, login., openriti., api. and approve.`))

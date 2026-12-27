@@ -7,7 +7,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import type { StandIn as Contract } from '@pavedroads/specs/stand-in'
+import type { StandIn as Contract } from '@pavedroads/company-specs/stand-in'
 import { newRepository, withLine } from '../../api/apps.ts'
 import { costOfNew } from '../../api/costs.ts'
 import { starter } from './starter.ts'
@@ -174,7 +174,7 @@ export class StandIn {
       if (plan) return would(`repository pavedroads/${repository}`, `owner ${body.team} (approvers: Sofia and Yuki)`, `starter code in ${body.language === 'java' ? 'Java' : 'Node'}, with one component ${body.type}`, `runs at ${address}`, `cost about £${costOfNew(body.type, body.tier)} a month`)
       this.apps[body.name] = { team: body.team, purpose: body.purpose, repository }
       return this.tell('R-1042', 'create', person, { app: body.name, usually: '10 minutes' }, [
-        [0, 'asked', {}, 'the check of pave-approval'], [43, 'name-is-yours', { says: 'the name is yours' }, 'the repository'], [112, 'repository-ready', { repository: at, says: `repository ready: ${at}` }],
+        [0, 'asked', {}, 'the check of the approval service'], [43, 'name-is-yours', { says: 'the name is yours' }, 'the repository'], [112, 'repository-ready', { repository: at, says: `repository ready: ${at}` }],
         [115, 'first-files', { says: 'first files are in it, and the first build begins' }, 'the first build'], [466, 'runs', { version: 'v1.0.0', address, says: 'v1.0.0 runs in development' }], [466, 'done'],
       ], what => { if (this.repositories && (what === 'repository-ready' || what === 'first-files')) this.repository(repository, what === 'first-files' ? body : undefined) })
     }
@@ -190,7 +190,7 @@ export class StandIn {
 
   /** What the command asks GitHub: the versions of itself, and the files of others on main. They are those of the example company in `company-specs`. */
   private gitHubSays(path: string): { status: number, body: any } {
-    const company = join(import.meta.dirname, '../../node_modules/@pavedroads/specs/company'), [repository, what, commit] = path.split('/')
+    const company = join(import.meta.dirname, '../../node_modules/@pavedroads/company-specs/company'), [repository, what, commit] = path.split('/')
     const mine = join(this.repositories, `${repository}.git`), main = createHash('sha1').update(repository).digest('hex')
     if (what === 'info') return existsSync(mine) || existsSync(join(company, repository)) || repository === 'platform-cli' ? { status: 200, body: [`003d${main} refs/heads/main`, ...['v1.0.0', 'v1.1.0', 'v1.2.0'].map((tag, k) => `003d${'abc'[k].repeat(40)} refs/tags/${tag}`), ''].join('\n') } : { status: 401, body: 'Repository not found.' }
     if (what === main) return existsSync(mine) ? { status: 200, body: execFileSync('git', ['--git-dir', mine, 'show', 'main:app.yaml']) } : existsSync(join(company, repository, 'app.yaml')) ? { status: 200, body: readFileSync(join(company, repository, 'app.yaml')) } : { status: 404, body: '' }

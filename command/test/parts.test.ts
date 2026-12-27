@@ -7,6 +7,7 @@ import { checkDockerfile } from '../dockerfile.ts'
 import { addressesIn } from '../do/decide.ts'
 import { dayToCome } from '../questions.ts'
 import { startCommand } from '../run/program.ts'
+import { person } from '../say.ts'
 
 const digest = `sha256:${'a'.repeat(64)}`
 
@@ -34,6 +35,10 @@ test('Git for Windows ends lines with two letters, and a right file stays right'
   assert.deepEqual(checkDockerfile(good.replace('COPY', 'RUN x\r\nCOPY'), []).map(w => w.line), [2])
   const app = 'name: refunds\r\ncomponents:\r\n  api:\r\n    type: api\r\n', more = addBlock(app, 'components', ['sender:', '  type: worker'])
   assert.equal(more, `${app}  sender:\r\n    type: worker\r\n`)
+})
+
+test('Whoever stands in a run record has a name: a person, an account of GitHub, or our program that watches for alarms', () => {
+  assert.deepEqual([{ person: 'leila-haddad' }, { person: 'a-real-account', number: '1' }, { person: 'approval' }].map(person), ['Leila Haddad', 'a-real-account', 'The approval service'])
 })
 
 test('A day that somebody types is in the calendar, and still to come', () => {

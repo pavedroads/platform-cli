@@ -1,11 +1,11 @@
-// What wakes an agent: a red pull request of Dependabot, a flaw with a fix that Porthos found, and the round once a month. Only Pave wakes one, and never because somebody wrote something.
+// What wakes an agent: a red pull request of Dependabot, a flaw with a fix that the scanner found, and the round once a month. Only Pave wakes one, and never because somebody wrote something.
 // Each event makes one task, once. Its key says which event it was, so a second look finds the record of the first.
-import { mayStep } from '@pavedroads/agents'
-import { isRobot } from '@pavedroads/specs/words'
+import { mayStep } from '@pavedroads/platform-agents'
+import { isRobot } from '@pavedroads/company-specs/words'
 import { agentsOf, cardSaysSo, standingOf, stateOf, type Agent } from './agents.ts'
 import { APPROVAL } from './changes.ts'
 import type { Pave } from './pave.ts'
-import { findingsOf } from './porthos.ts'
+import { findingsOf } from './scanner.ts'
 import { isApp } from './apps.ts'
 import { TASK_STEPS, type Version, type Work } from './tasks.ts'
 import { whyOf } from './tasks-say.ts'
@@ -73,7 +73,7 @@ async function red(pave: Pave, app: string, pulls: Pull[]): Promise<Woken[]> {
   return all
 }
 
-/** The version of a fix comes from Porthos, and never from the text of a finding. */
+/** The version of a fix comes from the scanner, and never from the text of a finding. */
 async function flaws(pave: Pave, app: string, pulls: Pull[]): Promise<Woken[]> {
   const found = (await findingsOf(pave, app)).filter(one => one.kind === 'flaw' && one.fix && one.package && one.id)
   if (!found.length) return []
@@ -83,7 +83,7 @@ async function flaws(pave: Pave, app: string, pulls: Pull[]): Promise<Woken[]> {
     // Somebody moves it already, or it lies in the image below: then the repository platform-images mends it, and the round brings it here.
     if (!version || pulls.some(pull => movesOf(pull).some(move => move.name === name))) return []
     const file = packages[''] && name! in ({ ...(packages[''] as any).dependencies, ...(packages[''] as any).devDependencies }) ? 'package.json' : 'package-lock.json'
-    return [{ key: `flaw-with-a-fix ${app} ${number}`, event: { kind: 'flaw-with-a-fix' as const, says: `Porthos found ${id} in ${name} ${version}. ${fix} mends it.` }, about: { name: name!, version, file }, versions: { [name!]: [{ version: fix!, day: new Date(Date.now()).toISOString().slice(0, 10), mends: id! }] } }]
+    return [{ key: `flaw-with-a-fix ${app} ${number}`, event: { kind: 'flaw-with-a-fix' as const, says: `The scanner found ${id} in ${name} ${version}. ${fix} mends it.` }, about: { name: name!, version, file }, versions: { [name!]: [{ version: fix!, day: new Date(Date.now()).toISOString().slice(0, 10), mends: id! }] } }]
   })
 }
 

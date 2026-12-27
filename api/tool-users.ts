@@ -39,7 +39,7 @@ export async function usersOf(pave: Pave, tool: string, version: string, images:
 export const others = (tool: string): string => (tool === 'security-guardrails' ? 'The approval machine does not take it by itself. A person brings it in at its own console' : `Everybody who names a version of ${tool} gets a pull request from Dependabot`)
 
 function changeOf(pave: Pave, person: string, { tool, version, repository, images, because }: NewVersion): Change {
-  const text = [`${tool} ${version} is out. ${called(person)} asked for it, and its yes stands in ${because}.`], waits = 'the check of pave-approval'
+  const text = [`${tool} ${version} is out. ${called(person)} asked for it, and its yes stands in ${because}.`], waits = 'the check of the approval service'
   if (repository === 'security-guardrails') return {
     repository, title: `Let ${tool} ${version} count`, waits, text: [...text, 'From this merge on, what this version of the shared build signs or checks is ours. Please compare its commit with main first.'],
     files: async main => ({ [LIST]: withBuild(await main(LIST) ?? '', version) }),

@@ -55,7 +55,7 @@ function overview(name: string, moment: Moment, asOf: string): App {
     parts: app.parts.map(p => ({ name: p.name, type: p.type, copies: p.copies, size: p.size, healthy: true, cost: p.pounds, goals: p.goals })),
     cost: { total: app.bill.reduce((sum, line) => sum + line.pounds, 0), estimated: true, lines: app.bill },
     lastChange: { version, at: app.versions[0].live, record: app.versions[0].record, asked: app.versions[0].asked, agreed: app.versions[0].agreed },
-    porthos: { ready: true, looked: lookedAt(asOf), open: app.findings.length },
+    scanner: { ready: true, looked: lookedAt(asOf), open: app.findings.length },
     partners: app.partners,
     links: {
       board: `https://github.com/orgs/pavedroads/projects?query=${app.team}`, wiki: `https://github.com/pavedroads/team-${app.team}`,
@@ -84,7 +84,7 @@ function refundsAt(moment: Moment, answer: App) {
     answer.parts = [{ name: 'api', type: 'api', copies: 1, size: 'small', healthy: true, cost: 8 }]
     answer.cost = { total: 14, estimated: true, lines: [{ what: 'running', pounds: 8 }, { what: 'shared', pounds: 6 }] }
     answer.lastChange = { at: company.refunds.made, record: 'R-1042', asked: 'Leila Haddad' }
-    answer.porthos = { waitsFor: 'the first version in staging' }
+    answer.scanner = { waitsFor: 'the first version in staging' }
     answer.partners = []
   }
   if (moment === 'after-the-night') {
@@ -178,13 +178,13 @@ function releases(name: string, moment: Moment, asOf: string): Releases {
 function security(name: string, moment: Moment, asOf: string, who: { team: string }): Security {
   const app = company[name]
   const mayRead = [app.team, 'security', 'guest'].includes(who.team)
-  const never = { waitsFor: 'the first look of Porthos' }
+  const never = { waitsFor: 'the first look of the scanner' }
   const fresh = name === 'refunds' && moment === 'first-minutes'
   const looked = lookedAt(asOf)
   const version = releases(name, moment, asOf).versions.find(v => v.word === 'Latest')?.version ?? ''
   return {
     asOf,
-    porthos: fresh ? { waitsFor: 'the first version in staging' } : { ready: true, version, looked, until: new Date(Date.parse(looked) + 48 * 3_600_000).toISOString() },
+    scanner: fresh ? { waitsFor: 'the first version in staging' } : { ready: true, version, looked, until: new Date(Date.parse(looked) + 48 * 3_600_000).toISOString() },
     findings: fresh ? never : mayRead ? { list: app.findings } : { no: `What is open in ${name} is for ${teamName(app.team)} and Security` },
     exceptions: name === 'payouts' && asOf < '2027-04-03' ? [{
       rule: 'SEC-04', record: 'E-12', reason: "The new version of the bank's library breaks our file", protects: 'Only payout-file runs this code, and nobody can call a job', ends: '2027-04-03',
@@ -259,7 +259,7 @@ const letters = { name: 'letters', team: 'checkout', purpose: 'Writes to custome
 const begun = (asOf: string): App => ({
   asOf, ...letters, tier: 'standard',
   runs: { places: [{ environment: 'production', waitsFor: 'the first release' }, { environment: 'staging', waitsFor: 'the first version' }, { environment: 'development', waitsFor: 'the first version' }] },
-  promise: { waitsFor: 'the first version' }, calls: { waitsFor: 'the first call' }, cost: { waitsFor: 'the first version' }, lastChange: { waitsFor: 'the first release' }, porthos: { waitsFor: 'the first version in staging' },
+  promise: { waitsFor: 'the first version' }, calls: { waitsFor: 'the first call' }, cost: { waitsFor: 'the first version' }, lastChange: { waitsFor: 'the first release' }, scanner: { waitsFor: 'the first version in staging' },
   parts: [], partners: [], links: { code: codeOf('letters') },
   open: [{ record: 'R-1043', ask: 'create', waitsFor: 'the repository', since: '2027-03-04T09:07:00Z', usually: '10 minutes' }],
 })

@@ -3,13 +3,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { readCompany } from '@pavedroads/specs'
+import { readCompany } from '@pavedroads/company-specs'
 import { parse } from 'yaml'
+import { older } from '../../api/test/company.ts'
 import { compared } from '../do/check.ts'
 import { platform } from './help.ts'
 
 // The example company of `company-specs`: the same apps and teams as on our slides.
-const company: Record<string, string> = readCompany(join(import.meta.dirname, '../../node_modules/@pavedroads/specs/company'))
+const company: Record<string, string> = readCompany(join(import.meta.dirname, '../../node_modules/@pavedroads/company-specs/company'))
 const refunds = company['product-api-refunds/app.yaml']
 const check = (text: string, main: Record<string, string> | undefined = company) => compared({ folder: '/nowhere/product-api-refunds', text }, main)
 
@@ -22,7 +23,7 @@ test('A typing mistake', () => {
 })
 
 type Mistake = { what: string, file: string, from: string, to: string, says?: string[] }
-const mistakes: Mistake[] = parse(readFileSync(join(import.meta.dirname, '../../node_modules/@pavedroads/specs/contracts/app-file/v1/mistakes.yaml'), 'utf8'))
+const mistakes: Mistake[] = parse(readFileSync(join(import.meta.dirname, '../../node_modules/@pavedroads/company-specs/contracts/app-file/v1/mistakes.yaml'), 'utf8'))
 
 test('The example lines of company-specs get the same answer here as on a pull request', () => {
   assert.ok(mistakes.length >= 47)
@@ -89,9 +90,9 @@ test('What will change', () => {
 
 test('refunds gets its new repository name: the check compares with what main has of refunds, under whichever of the two names it lies there', () => {
   const { 'product-api-refunds/app.yaml': file, 'company-org/repositories.yaml': lines, ...others } = company, bigger = file.replace(/production: \{size: medium\}/, 'production: {size: large}')
-  const line = { before: 'refunds: checkout', after: 'product-api-refunds: {team: checkout, was: refunds}' }, moments: Record<string, Record<string, string>> = {
-    'before': { 'refunds/app.yaml': file, 'company-org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.before) },
-    'company-org says it, and GitHub not yet': { 'refunds/app.yaml': file, 'company-org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.after) },
+  const [, old] = older('product-api-refunds'), line = { before: `${old}: checkout`, after: `product-api-refunds: {team: checkout, was: ${old}}` }, moments: Record<string, Record<string, string>> = {
+    'before': { [`${old}/app.yaml`]: file, 'company-org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.before) },
+    'company-org says it, and GitHub not yet': { [`${old}/app.yaml`]: file, 'company-org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.after) },
     'after': { 'product-api-refunds/app.yaml': file, 'company-org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.after) },
   }
   for (const [when, files] of Object.entries(moments)) {

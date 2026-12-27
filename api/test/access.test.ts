@@ -15,7 +15,7 @@ async function scene(t: TestContext) {
     see: (record: string) => w.call(program, who, 'GET', `/v1/access/${record}`), type: (record: string, word: string, key?: string) => w.call(program, who, 'POST', `/v1/access/${record}/words`, { word }, key ? { key } : {}),
   })
   const door = (cluster = 'production') => ({ looks: async () => (await w.call(program, `look-door-${cluster}`, 'GET', '/v1/looks')).body, say: (record: string, body: object) => w.call(program, `look-door-${cluster}`, 'POST', `/v1/looks/${record}`, body) })
-  const answer = (record: string, more: object = {}) => w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record, answer: 'yes', by: ['sofia-marques'], permit, ...more })
+  const answer = (record: string, more: object = {}) => w.call(program, 'approval', 'POST', '/v1/approval/answers', { record, answer: 'yes', by: ['sofia-marques'], permit, ...more })
   const read = async (record: string) => (await w.call(program, 'leila-haddad', 'GET', `/v1/records/${record}`)).body, minutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString()
   /** An open look of Yuki in production. */
   const open = async (until = minutes(60)): Promise<string> => { const { body: { record } } = await as('yuki-tanaka').ask(); await answer(record); await w.until('the look', async () => (await door().looks()).length); await door().say(record, { open: true, until }); return record }
@@ -28,7 +28,7 @@ test('Yuki looks for stuck refunds', async t => {
   assert.deepEqual(would.slice(0, 3), ['a tool beside refunds in production for 60 minutes', 'every word goes into the record', 'needs a yes from Sofia, Leila or Owen, or from somebody in Settlement']); assert.match(would[3], /its password stays as it is/)
   const said = await yuki.ask(), { record } = said.body
   assert.deepEqual([said.status, said.body.waitsFor, said.body.page], [202, 'a yes from Sofia, Leila or Owen, or from somebody in Settlement', `http://approve.pavedroads.localhost:7080/requests/${record}`], JSON.stringify(said.body))
-  const [ask] = (await w.call(program, 'pave-approval', 'GET', '/v1/approval/asks')).body
+  const [ask] = (await w.call(program, 'approval', 'GET', '/v1/approval/asks')).body
   assert.deepEqual(ask, { record, kind: 'look', app: 'refunds', team: 'checkout', person: 'yuki-tanaka', text: 'Yuki Tanaka asks to look into refunds in production for 60 minutes: INC-209, stuck refunds', environment: 'production', minutes: 60 })
   assert.deepEqual(await door().looks(), [], 'nothing opens before the yes')
   assert.deepEqual([(await yuki.type(record, 'health')).status, (await yuki.see(record)).body.state], [409, 'waits'])
@@ -105,7 +105,7 @@ test("After Yuki's hour: the look is over, also when nobody says so", async t =>
 
 test('02:40, and the approval machine is down', async t => {
   const { w, program, as } = await scene(t)
-  await w.call(program, 'pave-approval', 'GET', '/v1/approval/asks')
+  await w.call(program, 'approval', 'GET', '/v1/approval/asks')
   assert.equal((await as('yuki-tanaka').ask({}, '?plan=yes')).status, 200)
   program.pave.good.set('approval', Date.now() - 200_000)
   const { status, body } = await as('yuki-tanaka').ask()
@@ -130,7 +130,7 @@ test('In staging a look opens at once, and leaves its record', async t => {
   assert.equal((await door('production').say(record, { open: true, until: minutes(5) })).status, 404)
   await door('nonprod').say(record, { open: true, until: minutes(5) })
   const { agreed, entries } = await read(record)
-  assert.deepEqual([agreed, entries[1].who, entries[1].data.says], [[], 'pave-approval', 'nobody else has to agree here'])
+  assert.deepEqual([agreed, entries[1].who, entries[1].data.says], [[], 'approval', 'nobody else has to agree here'])
 })
 
 test('Who may not look, and where there is nothing to see', async t => {
@@ -142,7 +142,7 @@ test('Who may not look, and where there is nothing to see', async t => {
   assert.equal((await says('leila-haddad', { reason: undefined }))[0], 400)
   assert.equal((await says('leila-haddad', { environment: 'development' }))[0], 404)
   assert.deepEqual(await says('leila-haddad', { component: 'night' }), [400, 'refunds/night runs only at its times, so there is nothing to look into. Its lines: pave app logs refunds.'])
-  for (const who of ['letterbox-production', 'leila-haddad', 'pave-approval']) assert.equal((await w.call(program, who, 'GET', '/v1/looks')).status, 403, who)
+  for (const who of ['letterbox-production', 'leila-haddad', 'approval']) assert.equal((await w.call(program, who, 'GET', '/v1/looks')).status, 403, who)
 
   const record = await open(), second = await as('leila-haddad').ask()
   assert.equal(second.status, 409); assert.match(second.body.message, /^Yuki Tanaka looks into refunds in production until \d\d:\d\d\. One look at a time\.$/)
@@ -165,7 +165,7 @@ test('Only the words of the tool go in, and only plain lines come out', async t 
 test('No yes, no permit, and a door that refuses: there is no look', async t => {
   const { w, program, as, door, answer } = await scene(t), yuki = as('yuki-tanaka'), state = async (record: string) => (await program.pave.records.row(record))!.state
   const one = (await yuki.ask()).body.record
-  await w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record: one, answer: 'no', by: ['sofia-marques'], reason: 'Look into staging first' })
+  await w.call(program, 'approval', 'POST', '/v1/approval/answers', { record: one, answer: 'no', by: ['sofia-marques'], reason: 'Look into staging first' })
   await w.until('it ends', async () => await state(one) === 'refused'); assert.match((await yuki.see(one)).body.says, /Sofia Marques said no/)
   const two = (await yuki.ask()).body.record
   await answer(two, { permit: undefined }); await w.until('it ends', async () => await state(two) === 'failed')

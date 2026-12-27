@@ -1,7 +1,7 @@
 // Pave brings out the versions of our own tools too: somebody of the team asks, our shared build signs, Pave compares all of it by itself, one approver agrees, and exactly that draft becomes the version.
 // Nobody can try a tool on ten of a hundred calls first, because others install it. So the yes comes last here: it is for these bytes, and nothing is built after it.
 import { createHash } from 'node:crypto'
-import { buildHome, isRobot, tools } from '@pavedroads/specs/words'
+import { buildHome, isRobot, tools } from '@pavedroads/company-specs/words'
 import { parse } from 'yaml'
 import { alarm } from './clock.ts'
 import { Refused, Silent } from './github.ts'
@@ -10,7 +10,7 @@ import { late, readyOf, registry, versions, type Draft } from './image.ts'
 import type { Take } from './news.ts'
 import { limit, No } from './no.ts'
 import type { Pave } from './pave.ts'
-import { saidOf } from './porthos.ts'
+import { saidOf } from './scanner.ts'
 import { BUILD_RECORD, PARTS_LIST, besideImage, workflow } from './proofs.ts'
 import { approversOf, called, firstName, type Org } from './rights.ts'
 import { End, type Handler, type Job } from './steps.ts'
@@ -61,7 +61,7 @@ export const takeVersion = (pave: Pave): Take => async (asked, from) => {
   return row.record
 }
 
-/** Every version that waits for its yes, with what `pave-approval` shows on its page. Before everything is compared and looked at, nobody can agree to anything. */
+/** Every version that waits for its yes, with what the approval service shows on its page. Before everything is compared and looked at, nobody can agree to anything. */
 export async function versionAsks(pave: Pave): Promise<object[]> {
   const rows = await pave.records.sql<any[]>`
     select r.record, r.app, r.team, r.person, s.input, c.result from records r join steps s on s.record = r.record and s.name = 'yes-to-version' join steps c on c.record = r.record and c.name = 'compare' join steps l on l.record = r.record and l.name = 'looked-at'
@@ -149,7 +149,7 @@ export function toolSteps(pave: Pave): Record<string, Handler> {
   /** Our shared build signs exactly this commit. It is started once, also when Pave dies in the same second. */
   const build: Handler = async job => {
     const tool = job.row.app!, { version, commit } = job.input as Wanted, { had, sent, looks = 0 } = job.kept ?? {}, waits = `our shared build, which signs ${version}`, actions = pave.github.with(tool, { actions: 'read' })
-    const all = (((await actions.get('/actions/workflows/ci.yml/runs?event=repository_dispatch&per_page=30'))?.workflow_runs ?? []) as any[]).filter(run => run.event === 'repository_dispatch' && isRobot(run.actor, 'pave'))
+    const all = (((await actions.get('/actions/workflows/ci.yml/runs?event=repository_dispatch&per_page=30'))?.workflow_runs ?? []) as any[]).filter(run => run.event === 'repository_dispatch' && isRobot(run.actor, 'platform'))
     if (!had) { begins.add(job.record); return { wait: 0, for: waits, keep: { had: all.map(run => run.id) } } }                // written down before it is started
     const runs = all.filter(run => !had.includes(run.id)), goesOn = all.some(run => run.status !== 'completed'), said = (await pave.records.entries(job.record)).find(entry => entry.what === 'signed')
     if (said && !goesOn) return { done: { build: said.data.build, run: said.data.run, images: said.data.images, files: said.data.files } }
@@ -176,24 +176,24 @@ export function toolSteps(pave: Pave): Record<string, Handler> {
     return { done: { ...made, uses: [...uses.map(one => one.says), others(tool)], tell: uses.map(one => one.repository) } }
   }
 
-  /** Porthos looks at each image. Its yes has to count when the version comes out, so this runs before the question and once more after the answer. */
+  /** The scanner looks at each image. Its yes has to count when the version comes out, so this runs before the question and once more after the answer. */
   const looked: Handler = async job => {
     const { images } = job.results.compare as Made, { asked, sent } = job.kept ?? {}, open: Thing[] = []
     for (const { name, digest } of images) {
       if (await readyOf(pave, name, digest)) continue
       const said = asked && await saidOf(pave, name, digest, asked - MINUTE)
-      if (said?.answer === 'holds') throw no(`Porthos holds the image ${name} up. Security can read why`)
-      if (said?.answer === 'not-looked') throw no(`Porthos could not look at the image ${name}. Ask again later`)
+      if (said?.answer === 'holds') throw no(`The scanner holds the image ${name} up. Security can read why`)
+      if (said?.answer === 'not-looked') throw no(`The scanner could not look at the image ${name}. Ask again later`)
       open.push({ name, digest })
     }
-    if (open.length === 0) { if (images.length > 0 && job.name === 'looked-at') job.say('porthos', 'ready', { images: images.map(one => one.name) }); return { done: {} } }
-    if (!asked) { job.say('pave', 'asked-porthos', {}); return { wait: 0, for: 'Porthos', keep: { asked: Date.now() } } }
+    if (open.length === 0) { if (images.length > 0 && job.name === 'looked-at') job.say('scanner', 'ready', { images: images.map(one => one.name) }); return { done: {} } }
+    if (!asked) { job.say('pave', 'asked-scanner', {}); return { wait: 0, for: 'the scanner', keep: { asked: Date.now() } } }
     if (!sent) for (const { name, digest } of open) await pave.github.with('security-scanning', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app: name, image: digest, record: job.record } })
-    const turn = late(job, 40, 'Porthos', no('Porthos gave no answer within 40 minutes. Ask again later'), 15)
+    const turn = late(job, 40, 'the scanner', no('The scanner gave no answer within 40 minutes. Ask again later'), 15)
     return 'wait' in turn ? { ...turn, keep: { ...turn.keep, sent: true } } : turn
   }
 
-  /** One approver of the team, a real person. `pave-approval` judges that. Pave only makes sure that a yes in rehearsal never gets through here, and that it was for this commit. */
+  /** One approver of the team, a real person. The approval service judges that. Pave only makes sure that a yes in rehearsal never gets through here, and that it was for this commit. */
   const yes: Handler = async job => {
     const said = await agreed(pave, job.record)
     if (!said) return { wait: 60, for: job.input.waits }

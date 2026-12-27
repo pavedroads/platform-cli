@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
-const commit = JSON.parse(readFileSync(join(import.meta.dirname, '../../package.json'), 'utf8')).devDependencies['@pavedroads/archetypes'].split('#')[1]
+const commit = JSON.parse(readFileSync(join(import.meta.dirname, '../../package.json'), 'utf8')).devDependencies['@pavedroads/platform-archetypes'].split('#')[1]
 export type Make = (answers: Record<string, string>) => Iterable<[string, string]>
 
 /** Fetched once and kept. PAVE_STARTER names another make.js, to try a change of platform-archetypes. */

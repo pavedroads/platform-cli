@@ -1,5 +1,5 @@
 // Asks that change one of our own files: a partner, an exception, a team, its people, the owner of an app, and its end.
-// Each is a pull request that Pave opens for whoever asked. `pave-approval` knows who has to agree.
+// Each is a pull request that Pave opens for whoever asked. The approval service knows who has to agree.
 import { Document, parseDocument, stringify } from 'yaml'
 import { bring, type Change } from './changes.ts'
 import { listOf, withLine, withNews } from './apps.ts'
@@ -8,7 +8,7 @@ import { late } from './image.ts'
 import { limit, notThere, wrong } from './no.ts'
 import { orderId } from './orders.ts'
 import { PLACES, cellPath, type Pave } from './pave.ts'
-import { findingsOf } from './porthos.ts'
+import { findingsOf } from './scanner.ts'
 import { called, list, type Org } from './rights.ts'
 import { End, type Handler, type Job } from './steps.ts'
 import { calls, tooPrivate } from './words.ts'
@@ -141,11 +141,11 @@ export function formSteps(pave: Pave): Record<string, Handler> {
       files: async () => ({ [`exceptions/${name}.yaml`]: stringify({ apiVersion: 'pavedroads.dev/v1', kind: 'Exception', name, owner: 'security', rule: ask.rule, app: ask.app, ...(ask.image ? { image: ask.image } : {}), reason: ask.reason, protects: ask.protects, ends: ask.ends, record: job.record }, { lineWidth: 0 }) }),
     }
   })
-  /** An exception to SEC-04 counts for one finding. Porthos writes it down there, and looks at the image once more. */
+  /** An exception to SEC-04 counts for one finding. The scanner writes it down there, and looks at the image once more. */
   const lookAgain: Handler = async job => {
     const app = job.row.app!, staging = await pave.cell(app, 'staging', true), here = (await findingsOf(pave, app)).filter(one => one.kind === 'flaw' && !one.attacked && one.holds.includes(staging?.image ?? ''))
     if (here.length === 1) await pave.github.with('security-scanning', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app, image: staging!.image, exception: { record: job.record, finding: here[0]!.number } } })
-    job.say('pave', here.length === 1 ? 'asked-porthos' : 'waits', here.length === 1 ? { exception: job.record } : { for: here.length ? `Security, to say which of ${here.length} findings may wait. An exception counts for one` : 'a finding that it fits' })
+    job.say('pave', here.length === 1 ? 'asked-scanner' : 'waits', here.length === 1 ? { exception: job.record } : { for: here.length ? `Security, to say which of ${here.length} findings may wait. An exception counts for one` : 'a finding that it fits' })
     return { done: {} }
   }
   const team = file(job => {

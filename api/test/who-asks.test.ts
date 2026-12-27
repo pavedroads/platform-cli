@@ -17,7 +17,7 @@ const now = () => Math.floor(Date.now() / 1000)
 const api = 'http://api.pavedroads.localhost:7080', cluster = 'https://kubernetes.default.svc.cluster.local'
 
 async function scene(t: any) {
-  const signIn = maker('rsa', 'keycloak'), prod = maker('rsa', 'production'), appr = maker('ed25519', 'pave-approval-calls')
+  const signIn = maker('rsa', 'keycloak'), prod = maker('rsa', 'production'), appr = maker('ed25519', 'approval-calls')
   let ended = false, asked = 0
   const server = createServer(async (q, a) => {
     const end = (c: number, s: any = {}) => a.writeHead(c, { connection: 'close' }).end(JSON.stringify(s))
@@ -56,9 +56,9 @@ test('a program in a cluster is known by the key, not by its word', async t => {
   await assert.rejects(s.check(`Bearer ${maker('rsa', 'production').paper(claims)}`, s.get), { status: 401 })
 })
 
-test('pave-approval: signed for this call, once', async t => {
+test('the approval service: signed for this call, once', async t => {
   const s = await scene(t), body = '{"yes":true}', call = { method: 'POST', path: '/v1/requests/7/yes', body }
-  const pass = (typ = 'call+jwt', more = {}) => `Bearer ${s.appr.paper({ iss: 'pave-approval', aud: api, iat: now(), exp: now() + 60, jti: randomUUID(), call: 'POST /v1/requests/7/yes', body: createHash('sha256').update(body).digest('base64url'), ...more }, typ)}`
+  const pass = (typ = 'call+jwt', more = {}) => `Bearer ${s.appr.paper({ iss: 'approval', aud: api, iat: now(), exp: now() + 60, jti: randomUUID(), call: 'POST /v1/requests/7/yes', body: createHash('sha256').update(body).digest('base64url'), ...more }, typ)}`
   const one = pass()
   assert.deepEqual(await s.check(one, call), { kind: 'approval' })
   await assert.rejects(s.check(one, call), { status: 401 }, 'twice')

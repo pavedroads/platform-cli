@@ -7,7 +7,7 @@ import { approversOf, called, list, orgOf, personBehind, pounds, somebody, works
 import { GUEST_UNTIL, ORG } from './company.ts'
 
 test('Somebody leaves a team, and what stands on a branch counts for nothing', async t => {
-  const world = await new StandInGitHub().listen(), app = world.addApp(6385407, 'pavedroads-pave', { contents: 'write' }), keys = await standInKeyService(app)
+  const world = await new StandInGitHub().listen(), app = world.addApp(6385407, 'pavedroads-platform', { contents: 'write' }), keys = await standInKeyService(app)
   t.after(() => Promise.all([world.close(), keys.close()]))
   world.addRepo('company-org', ORG)
   const ours = new Ours(new GitHub({ app: app.number, sign: keyService(keys.url, 'pave', async () => 'let-me-sign'), url: world.url }), 0), org = async () => orgOf(await ours.main('company-org'))
@@ -33,7 +33,7 @@ test('An account is known by its number: under a new name it is the same person,
 })
 
 test('Whoever asks right after a change gets what stands there now, also while an older question is still on its way', async t => {
-  const world = await new StandInGitHub().listen(), app = world.addApp(6385407, 'pavedroads-pave', { contents: 'write' }), keys = await standInKeyService(app)
+  const world = await new StandInGitHub().listen(), app = world.addApp(6385407, 'pavedroads-platform', { contents: 'write' }), keys = await standInKeyService(app)
   t.after(() => Promise.all([world.close(), keys.close()]))
   world.addRepo('company-org', ORG)
   const file = 'teams/checkout.yaml', github = () => new GitHub({ app: app.number, sign: keyService(keys.url, 'pave', async () => 'let-me-sign'), url: world.url })

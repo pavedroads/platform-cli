@@ -33,7 +33,7 @@ test('A night without Pave: each missed run once', async t => {
   await turnClock(pave)
   const before = events('company-org').length
   go('2026-12-28T06:00:10Z')
-  assert.deepEqual((await turnClock(pave)).sort(), ['does anybody look from outside', 'people', 'porthos', 'settings', 'tests of agents'])
+  assert.deepEqual((await turnClock(pave)).sort(), ['does anybody look from outside', 'people', 'scanner', 'settings', 'tests of agents'])
   assert.equal(events('company-org').length, before + 2)
 })
 
@@ -49,8 +49,8 @@ test("Pave was down at 14:00, and GitHub's timer began at 14:37: Pave starts the
   assert.equal(events('company-org').length, 4)
 })
 
-test('Porthos hangs: at nine there is one message with a link, not one for each hour', async t => {
-  const { w, pave, go } = await scene(t, '2026-12-28T05:00:10Z'), look = TIMED.filter(one => one.name === 'porthos'), said = () => w.github.repo('platform-clusters').issues
+test('The scanner hangs: at nine there is one message with a link, not one for each hour', async t => {
+  const { w, pave, go } = await scene(t, '2026-12-28T05:00:10Z'), look = TIMED.filter(one => one.name === 'scanner'), said = () => w.github.repo('platform-clusters').issues
   await turnClock(pave, [], look)
   w.github.run('security-scanning', { path: '.github/workflows/look.yml', event: 'repository_dispatch', status: 'in_progress', conclusion: null })
   for (const time of ['06:30', '07:30', '08:00', '08:30']) { go(`2026-12-28T${time}:00Z`); await turnClock(pave, [], look); await Promise.all(pave.steps.busy.values()) }
@@ -123,7 +123,7 @@ test('The answer with the number of the issue is lost, and all is well again bef
   await pave.steps.busy.get(record)
   assert.deepEqual(issues().map(one => one.state), ['open'], 'GitHub has it, and we do not know its number')
   // Whoever writes the same last line into an issue of their own gets nothing closed, and holds up nothing.
-  const theirs = w.github.issue('platform-clusters', { title: 'A question', labels: ['alarm'], by: 'pavedroads-pave[bot]#4711', body: `Run record: ${record}` })
+  const theirs = w.github.issue('platform-clusters', { title: 'A question', labels: ['alarm'], by: 'pavedroads-platform[bot]#4711', body: `Run record: ${record}` })
   issues().sort(one => (one === theirs ? -1 : 1))
   await fineAgain(pave, 'The disk is full')
   assert.deepEqual([issues().map(one => [one.title, one.state]).sort(), (await pave.records.row(record))!.state], [[['A question', 'open'], ['The disk is full', 'closed']], 'done'])

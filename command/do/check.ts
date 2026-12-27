@@ -1,7 +1,7 @@
 // pave app check: the same check as on the pull request, and what the change would do.
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { checkFile, checkRepository, companyOnMain, kindOfPlace, Unreadable } from '@pavedroads/specs'
+import { checkFile, checkRepository, companyOnMain, kindOfPlace, Unreadable } from '@pavedroads/company-specs'
 import { listOf, ownName } from '../../api/apps.ts'
 import { pageAt } from '../address.ts'
 import { fileHere, readApp, type App } from '../app-file.ts'

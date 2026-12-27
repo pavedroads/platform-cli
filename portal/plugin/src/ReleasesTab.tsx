@@ -29,7 +29,7 @@ export function ReleasesTab() {
                       rows={answer.next.changes.map(c => [c.change ? <Link to={c.change}>{c.what}</Link> : c.what, c.wrote, c.read || <Quiet>nobody</Quiet>])}
                     />
                   )}
-                  {answer.next.yes && <Button variant="contained" color="primary" href={answer.next.yes} style={{ marginTop: 16 }}>Open the page for the yes</Button>}
+                  {answer.next.yes && <Button variant="contained" color="primary" href={answer.next.yes} style={{ marginTop: 16 }}>Open the approval page</Button>}
                 </>
               )
               : <Quiet>No version waits. A merged change gets its number when it is built, about five minutes after the merge.</Quiet>}

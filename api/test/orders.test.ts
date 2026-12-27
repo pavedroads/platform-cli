@@ -93,7 +93,7 @@ test('A job by hand: alone when a stop swallowed its run, with a second person f
   await order('resume', {}, Date.now())
   const missed = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start', { component: 'payout-file' })
   assert.deepEqual([w.kube.order('payouts', 'production').do, w.kube.order('payouts', 'production').id], ['run', `${missed.body.record}-1`], JSON.stringify(missed.body))
-  // Nobody has to say yes to this one, so nobody is sent to the page for a yes.
+  // Nobody has to say yes to this one, so nobody is sent to the approval page.
   const alone = async (who: string, path: string) => (await w.call(program, who, 'GET', path)).body
   assert.deepEqual([(await alone('ravi-shah', `/v1/records/${missed.body.record}`)).yes, (await alone('marta-nowak', '/v1/waiting')).waits], [undefined, []])
   await ended(missed.body.record)
@@ -102,9 +102,9 @@ test('A job by hand: alone when a stop swallowed its run, with a second person f
   const extra = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start', { component: 'payout-file' })
   assert.deepEqual([extra.status, extra.body.waitsFor], [202, 'a yes from Marta or Chloe, or from somebody in Checkout'])
   assert.equal(w.kube.order('payouts', 'production').id, `${missed.body.record}-1`, 'nothing starts before the yes')
-  const [ask] = (await w.call(program, 'pave-approval', 'GET', '/v1/approval/asks')).body
+  const [ask] = (await w.call(program, 'approval', 'GET', '/v1/approval/asks')).body
   assert.deepEqual([ask.record, ask.kind, ask.app, ask.person], [extra.body.record, 'run', 'payouts', 'ravi-shah'])
-  await w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record: extra.body.record, answer: 'yes', by: 'marta-nowak' })
+  await w.call(program, 'approval', 'POST', '/v1/approval/answers', { record: extra.body.record, answer: 'yes', by: 'marta-nowak' })
   await ended(extra.body.record)
   assert.equal(w.kube.order('payouts', 'production').id, `${extra.body.record}-2`)
 })
@@ -165,6 +165,6 @@ test('A secret or one more run needs somebody else of the team, not only an appr
   for (const who of others) assert.ok((await w.call(program, who, 'GET', '/v1/waiting')).body.waits.some((one: any) => one.record === said.body.record), `${who} sees that it waits`)
 
   // The one who asked changes their mind: that is no "no" of somebody else.
-  assert.equal((await w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record: said.body.record, answer: 'no', by: ['ravi-shah'], reason: 'The bank found it' })).status, 200)
+  assert.equal((await w.call(program, 'approval', 'POST', '/v1/approval/answers', { record: said.body.record, answer: 'no', by: ['ravi-shah'], reason: 'The bank found it' })).status, 200)
   await w.until('it ended', async () => (await program.pave.records.row(said.body.record))!.state === 'taken-back')
 })

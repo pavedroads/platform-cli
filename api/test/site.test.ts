@@ -19,7 +19,7 @@ test('Ben changes "How we work" in the wiki of Checkout: the site is built again
   const run = w.github.run('team-checkout', { ...WIKI, artifacts: asks('site') })
   await look(); await look()
   const { record, team } = (await rows())[0]
-  assert.deepEqual([team, builds().map(({ type, payload, by }) => [type, payload, by])], ['checkout', [['site', { startedBy: 'pave', record }, 'pavedroads-pave[bot]']]])
+  assert.deepEqual([team, builds().map(({ type, payload, by }) => [type, payload, by])], ['checkout', [['site', { startedBy: 'pave', record }, 'pavedroads-platform[bot]']]])
   run.attempt = 2; run.updated = new Date(Date.now() + 1000).toISOString()
   const build = w.github.run('company-handbook', { path: '.github/workflows/site.yml', event: 'repository_dispatch', status: 'in_progress', conclusion: null })
   await look()

@@ -28,7 +28,7 @@ async function scene(t: TestContext, app: string, team: string, plays: string, s
   merged(w, app, { 'app.yaml': old.replace('    settings:', '    environments: {production: {copies: 3}}\n    settings:') }, 'A third copy', said)
   more(w)
   const program = await w.start(), next = w.build(app, 'v1.1.0'), row = async (record: string) => (await program.pave.records.row(record))!, pulls = () => w.github.repo('platform-deployments').pulls
-  await w.until('v1.1.0 is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], () => { w.approve(title => /production/.test(title)); w.deploy(); w.porthos() })
+  await w.until('v1.1.0 is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], () => { w.approve(title => /production/.test(title)); w.deploy(); w.scanner() })
   w.kube.healthy(app, 'staging', 31)
   return {
     w, program, next,
@@ -37,7 +37,7 @@ async function scene(t: TestContext, app: string, team: string, plays: string, s
     told: async (record: string) => (await program.pave.records.entries(record)).filter(entry => entry.what === 'told' || entry.what === 'not-told'),
     page: () => w.github.repo(repository).releases.find(one => one.tag_name === 'v1.1.0')!,
     ask: async (who: string) => { const { status, body } = await w.call(program, who, 'POST', '/v1/releases', { app }); assert.equal(status, 202, JSON.stringify(body)); await w.until('the request', () => pulls().at(-1)!.title === `Release ${app} v1.1.0 to production`); return body.record as string },
-    answer: (record: string, answer: 'yes' | 'no', by: string, more = {}) => { if (answer === 'yes') w.approve(); return w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record, answer, by, ...more }) },
+    answer: (record: string, answer: 'yes' | 'no', by: string, more = {}) => { if (answer === 'yes') w.approve(); return w.call(program, 'approval', 'POST', '/v1/approval/answers', { record, answer, by, ...more }) },
     under: async () => { await w.until('Git names v1.1.0', () => parse(w.github.file('platform-deployments', `apps/${app}/production.yaml`)!).version === 'v1.1.0'); w.deploy() },
     ends: (record: string, state = 'done') => w.until(`${record} is ${state}`, async () => (await row(record)).state === state, () => w.approve()),
   }
@@ -80,7 +80,7 @@ test('v1.1.0 comes back at night: Chloe takes refunds back at 03:12, and whoever
 
 test('Somebody else wrote the mark of a release below its request first: the team hears it all the same', async t => {
   const s = await scene(t, 'refunds', 'checkout', 'sofia-marques'), { w } = s, title = 'Release refunds v1.1.0 to production', record = await s.ask('leila-haddad'), repo = w.github.repo('platform-deployments')
-  repo.issues.find(issue => issue.number === repo.pulls.find(pull => pull.title === title)!.number)!.comments.push({ id: ++w.github.count, by: 'pavedroads-pave[bot]#4711', body: `Nothing to see here\n\n<!-- ${record} -->` })
+  repo.issues.find(issue => issue.number === repo.pulls.find(pull => pull.title === title)!.number)!.comments.push({ id: ++w.github.count, by: 'pavedroads-platform[bot]#4711', body: `Nothing to see here\n\n<!-- ${record} -->` })
   await s.answer(record, 'yes', 'sofia-marques', { note: 'rehearsal' }); await s.under()
   w.kube.healthy('refunds', 'production')
   await s.ends(record)

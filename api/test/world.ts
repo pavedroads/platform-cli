@@ -4,7 +4,7 @@ import type { TestContext } from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { appOf } from '@pavedroads/specs/words'
+import { appOf } from '@pavedroads/company-specs/words'
 import { parse } from 'yaml'
 import { StandInGitHub, standInKeyService, type Pull } from '../../test/github.ts'
 import type { Cell } from '../../cells/cells.ts'
@@ -30,7 +30,7 @@ export async function world(t: TestContext) {
   const ends: (() => Promise<unknown>)[] = []
   t.after(async () => { for (const end of ends.reverse()) await end() })                 // before the database goes, so it comes first here
   const [github, kube, registry, signIn, { url: database_ }] = await Promise.all([new StandInGitHub().listen(), new StandInKube().listen(), fakeRegistry(), standInSignIn(), database(t)])
-  const app = github.addApp(APPROVAL.app - 4, 'pavedroads-pave', { ...RIGHTS }), keys = await standInKeyService(app), programs: Program[] = [], made: Pave[] = []
+  const app = github.addApp(APPROVAL.app - 4, 'pavedroads-platform', { ...RIGHTS }), keys = await standInKeyService(app), programs: Program[] = [], made: Pave[] = []
   github.addRepo('company-org', ORG); github.addRepo('platform-deployments', { 'README.md': 'What runs where' }); github.addRepo('security-guardrails', GUARDRAILS); github.addRepo('platform-archetypes', ARCHETYPES); github.addRepo('security-scanning', {}); github.addRepo('security-scanning-results', {})
   github.rule = { check: APPROVAL.check, app: APPROVAL.app }
   // Seen at GitHub: for a package that nobody ever pushed, its store gives no pass (403). It does not say that there is none.
@@ -65,7 +65,7 @@ export async function world(t: TestContext) {
       ends.push(async () => { over = true; if (child.exitCode === null && child.signalCode === null) await new Promise<void>(done => { child.once('exit', () => done()); child.kill('SIGKILL') }) })
       return life
     },
-    /** pave-approval lets everything in that is open, except what the test names. */
+    /** The approval service lets everything in that is open, except what the test names. */
     approve: (but: (title: string) => boolean = () => false) => {
       for (const repo of github.repos.values()) for (const pull of repo.pulls) if (pull.state === 'open' && !but(pull.title) && !repo.checks.some(c => c.app === APPROVAL.app && c.head === github.headOf(repo, pull))) github.check(repo.name, github.headOf(repo, pull), APPROVAL.check, 'success', APPROVAL.app)
     },
@@ -97,8 +97,8 @@ export async function world(t: TestContext) {
     },
     /** Puts one more signed statement beside an image. */
     sign: (app: string, image: string, statement: object) => attach(at(app), image, statement),
-    /** Porthos looked at every image that Pave asked about. */
-    porthos: (until = new Date(Date.now() + 48 * 3600_000).toISOString()) => {
+    /** The scanner looked at every image that Pave asked about. */
+    scanner: (until = new Date(Date.now() + 48 * 3600_000).toISOString()) => {
       const repo = github.repo('security-scanning')
       for (const { type, payload } of repo.events) if (type === 'look' && !repo.proofs.has(payload.image)) repo.proofs.set(payload.image, [{ type: READY, signer: workflow('security-scanning', 'look.yml', 'main'), repository: 'security-scanning', branch: 'main', commit: '', predicate: { image: payload.image, until, exceptions: [] } }])
     },
@@ -115,7 +115,7 @@ export async function world(t: TestContext) {
     /** One call as this person. A POST gets a key of its own, unless the test names one. When Pave wants the second factor again, they show it, unless the test says how old their sign-in is. */
     call: async (program: { port: number }, who: string, method: string, path: string, body?: object, { key = randomUUID() as string, minutesAgo = undefined as number | undefined } = {}): Promise<{ status: number; body: any }> => {
       const text = body === undefined ? undefined : JSON.stringify(body)
-      const pass = who === 'pave-approval' ? signIn.approval(method, path, text) : who.startsWith('look-door-') ? signIn.program(who.slice(10) as 'production' | 'nonprod', 'look-door', 'look-door') : who.startsWith('letterbox') ? signIn.program(who.endsWith('production') ? 'production' : 'nonprod', who.replace('letterbox', 'write')) : signIn.person(who, minutesAgo ?? 0)
+      const pass = who === 'approval' ? signIn.approval(method, path, text) : who.startsWith('look-door-') ? signIn.program(who.slice(10) as 'production' | 'nonprod', 'look-door', 'look-door') : who.startsWith('letterbox') ? signIn.program(who.endsWith('production') ? 'production' : 'nonprod', who.replace('letterbox', 'write')) : signIn.person(who, minutesAgo ?? 0)
       const answer = await fetch(`http://127.0.0.1:${program.port}${path}`, { method, headers: { authorization: pass, ...(method === 'POST' ? { 'idempotency-key': key } : {}) }, ...(text === undefined ? {} : { body: text }) })
       const said = { status: answer.status, body: await answer.json() as any }, wrong = wrongWithAnswer(method, path, said.status, said.body)
       if (wrong.length) throw new Error(`${method} ${path} answers ${said.status}, and that does not fit the contract: ${wrong.join('. ')}`)

@@ -1,5 +1,5 @@
 // Names and typed words: what clashes, what somebody may have meant, and what must never be written down.
-import { tooMuchIn } from '@pavedroads/specs'
+import { tooMuchIn } from '@pavedroads/company-specs'
 
 /** OpenRiti joins app and component with a hyphen, so `pay` with a component `outs-api` and `pay-outs` with `api` would be one name. */
 export function reservedIn(name: string, others: string[]): string | undefined {

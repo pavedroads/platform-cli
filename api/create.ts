@@ -1,5 +1,5 @@
 // A new app: one line in `company-org`, a repository, one commit with starter code, and the first version runs.
-import { isTakenForApps, longestName, takenEndings } from '@pavedroads/specs/words'
+import { isTakenForApps, longestName, takenEndings } from '@pavedroads/company-specs/words'
 import { parse } from 'yaml'
 import { KEY } from '../cells/cells.ts'
 import { listOf, meantFor, newRepository, withLine, type Owned } from './apps.ts'
@@ -91,7 +91,7 @@ export function createSteps(pave: Pave): Record<string, Handler> {
     // Two asks of the same second did not see each other. So the later one looks once more, before anything is made.
     if (!job.kept?.fits) try { await fits(pave, await pave.org(), job.input, job.record) } catch (error) { if (error instanceof No) throw new End('refused', error.message, { page: error.page }); throw error }
     const turn = await request(pave, job, {
-      repository: 'company-org', title: `${name} belongs to ${team}`, text: [`${called(job.row.person)} starts ${name}: ${job.input.purpose}.`, `Its repository is called ${repository}.`], waits: 'the check of pave-approval',
+      repository: 'company-org', title: `${name} belongs to ${team}`, text: [`${called(job.row.person)} starts ${name}: ${job.input.purpose}.`, `Its repository is called ${repository}.`], waits: 'the check of the approval service',
       files: async main => {
         const text = await main('repositories.yaml') ?? '', had = listOf(text).get(name)
         // Somebody wrote a line of their own while this ask was on its way. Then the name is theirs, and what lies in their repository too.

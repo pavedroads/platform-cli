@@ -12,8 +12,8 @@ export function SecurityTab() {
     <Answered asked={asked}>
       {answer => (
         <Cards>
-          <Card title="Porthos says" wide={4}>
-            <Figures card={answer.porthos} asOf={answer.asOf}>
+          <Card title="Our scanner says" wide={4}>
+            <Figures card={answer.scanner} asOf={answer.asOf}>
               {p => (
                 <>
                   <Big beside={p.version}>{p.ready ? 'Ready' : 'Not ready'}</Big>
@@ -52,7 +52,7 @@ export function SecurityTab() {
                       <Quiet>{r.answer === 'exception' ? 'has an exception' : r.answer === 'open' ? 'to mend' : 'passed'}</Quiet>
                     </Line>
                   ))}</div>
-                  <Note>Porthos, our scanner, looks at all that runs, every day at 06:00. Only a person of Security can agree to an exception.</Note>
+                  <Note>The scanner looks at all that runs, every day at 05:00. Only a person of Security can agree to an exception.</Note>
                 </>
               )}
             </Figures>

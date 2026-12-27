@@ -1,5 +1,5 @@
 // What is new between two versions of an app: each merged change in one sentence, who wrote it, and who read it.
-import { isRobot, robots } from '@pavedroads/specs/words'
+import { isRobot, robots } from '@pavedroads/company-specs/words'
 import { onGitHub } from './apps.ts'
 import { APPROVAL } from './changes.ts'
 import type { Pave } from './pave.ts'
@@ -27,8 +27,8 @@ export async function changesOf(pave: Pave, org: Org, app: string, from: string 
 }
 
 // Two commits of each new repository come from no person: GitHub's first, with a README, and Pave's, with the starter code (`create.ts`).
-const isEmpty = (one: any): boolean => isRobot(one.author, 'org-admin', 'pave') && one.commit.message === 'Initial commit'
-const isStart = (one: any, app: string): boolean => isRobot(one.author, 'pave') && String(one.commit.message).split('\n')[0] === `Start ${app}`
+const isEmpty = (one: any): boolean => isRobot(one.author, 'org-admin', 'platform') && one.commit.message === 'Initial commit'
+const isStart = (one: any, app: string): boolean => isRobot(one.author, 'platform') && String(one.commit.message).split('\n')[0] === `Start ${app}`
 
 /**
  * Who wrote a change and who read it, in the words of the check `approval`: "Sofia wrote it. Yuki read the rest, Daniel read the line that opens api to partner/card-processor (reply)."
@@ -49,7 +49,7 @@ function inFull(org: Org, short: string): string {
 /** The name for people. An account keeps its own, and a second one leads to the first. Only the number of an account makes it one of us, or a robot that we know. A stranger can take a name that one of us had, or one that sounds like an App of ours. */
 const person = (org: Org, author: { login?: string; id?: number }): string => {
   const { login = '' } = author, robot = (Object.keys(robots) as (keyof typeof robots)[]).find(name => isRobot(author, name)), said = login.toLowerCase(), like = org.accounts.has(said) || org.people.has(said) || said.startsWith('pavedroads-')
-  return personBehind(org, author) ?? (robot ? called(robot) : like ? 'Somebody from outside' : login)
+  return personBehind(org, author) ?? (robot === 'platform' ? 'Pave' : robot ? called(robot) : like ? 'Somebody from outside' : login)
 }
 /** All names once: "Leila Haddad, Owen Price". */
 export const names = (all: Change[], which: 'wrote' | 'read'): string => [...new Set(all.flatMap(one => one[which]?.split(', ') ?? []))].join(', ')

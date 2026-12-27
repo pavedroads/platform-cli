@@ -46,7 +46,7 @@ export function cellText(cell: Cell): string {
   return document.toString({ lineWidth: 0, flowCollectionPadding: false })
 }
 
-/** What will change, in the words of the page for the yes: "copies 2 to 3, REFUND_WINDOW_DAYS 90 to 120". */
+/** What will change, in the words of the approval page: "copies 2 to 3, REFUND_WINDOW_DAYS 90 to 120". */
 export function differences(before: Cell | undefined, after: Cell): string[] {
   const flat = (value: any, path: string[] = []): [string, string][] =>
     value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value).flatMap(([key, inner]) => flat(inner, [...path, key])) : [[path.join('.'), Array.isArray(value) ? value.join(', ') : String(value)]]

@@ -2,7 +2,7 @@
 // A call that comes new into the contract is tried by itself. So the contract and the code can't say two things for long.
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { calls } from '@pavedroads/specs/api'
+import { calls } from '@pavedroads/company-specs/api'
 import { cellOf, cellText, readApp } from '../cell.ts'
 import { AGENTS } from './our-agents.ts'
 import { WHO } from './who.ts'

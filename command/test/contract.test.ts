@@ -1,7 +1,7 @@
 // Every command against the stand-in of `company-specs`, which refuses whatever Pave's API does not know.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { StandIn as Contract } from '@pavedroads/specs/stand-in'
+import { StandIn as Contract } from '@pavedroads/company-specs/stand-in'
 import { agentRoutes } from '../../api/agents-join.ts'
 import { reading } from '../../api/read.ts'
 import { routes } from '../../api/calls.ts'

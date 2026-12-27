@@ -1,4 +1,4 @@
-// A change in one of our repositories is one pull request, opened for whoever asked. It is merged only when the App `pave-approval` let in exactly this commit.
+// A change in one of our repositories is one pull request, opened for whoever asked. It is merged only when the App `approval` let in exactly this commit.
 // Every look begins with what GitHub has already, so a look that was cut off anywhere is simply done again.
 import { Refused, type GitHub, type Repository } from './github.ts'
 import { End, type Job, type Turn } from './steps.ts'
@@ -59,7 +59,7 @@ export async function bring(github: GitHub, job: Job, change: Change): Promise<T
     }
     return { wait: 60, for: silent ? `Platform, because GitHub did not answer ${where}, ${TRIES + 1} times in a row. Nothing is wrong with the change` : `Platform, because ${where} is red${found[0] ? `: ${short(found[0].message)}` : ''}`, keep: { number, sha, red: red.name, repository: place } }
   }
-  const wait: Turn = { wait: 10, for: check?.output?.title ? `pave-approval, which says: ${check.output.title}` : change.waits ?? `the check ${APPROVAL.check} on pull request ${number}`, keep: { number, sha } }
+  const wait: Turn = { wait: 10, for: check?.output?.title ? `the approval service, which says: ${check.output.title}` : change.waits ?? `the check ${APPROVAL.check} on pull request ${number}`, keep: { number, sha } }
   if (!LET_IN.includes(check?.conclusion)) return await stuck() ?? wait
   try {
     const done = await repo.put(`/pulls/${number}/merge`, { sha, merge_method: 'squash', commit_title: `${change.title} (#${number})`, commit_message: `${change.message ? await change.message() : ''}\n\nRun record: ${job.record}`.trim() })

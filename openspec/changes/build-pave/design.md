@@ -32,7 +32,7 @@ The whole command:
 
 **Pave's GitHub key has a key service of its own** (OpenBao, sign only). A thief in the platform cluster can open pull requests and make a version, but give no yes.
 
-**A yes for something that is no pull request** (a look inside, a production secret): `pave-approval` fetches the ask from our API, shows it and signs a short permit (`company-specs/evidence`), which production checks. A secret is sealed on the laptop with production's public key, built into the command. The permit names the digest of the sealed value, and comes to Pave with the answer, never into our store. Both people compare the first 16 letters of that digest: with fewer, a thief could find a value that fits.
+**A yes for something that is no pull request** (a look inside, a production secret): the approval service fetches the ask from our API, shows it and signs a short permit (`company-specs/evidence`), which production checks. A secret is sealed on the laptop with production's public key, built into the command. The permit names the digest of the sealed value, and comes to Pave with the answer, never into our store. Both people compare the first 16 letters of that digest: with fewer, a thief could find a value that fits.
 
 **`pave app run` stays on the laptop.** Our database image runs there, in Docker or a program like it, and files of the team answer for what the app calls. Looked at: calls into development, which need a pass that names the person.
 
@@ -48,7 +48,7 @@ The whole command:
 | OpenRiti | the shares stay, by hand one goes back | kept, answer 9 |
 | GitHub | goes on, or back, as the figures say; Git follows | kept, answer 9 |
 | approval machine | goes on | nothing that needs a yes |
-| Porthos, staging | goes on | two named people sign (`security-scanning/ready`) |
+| our scanner, staging | goes on | two named people sign (`security-scanning/ready`) |
 | sign-in | goes on, by hand one goes back | nobody new comes in |
 | Pave | the shares stay, then goes on | waits. By hand one goes back or stops an app (`platform-clusters/delivery`), two owners go forward (`platform-deployments/cells`) |
 

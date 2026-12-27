@@ -48,8 +48,8 @@ export function PartOverview() {
                   ? <Grid container spacing={4}>{mine.goals.map(goal => <Grid item xs={12} sm={6} key={goal.what}><GoalMeter goal={goal} /></Grid>)}</Grid>
                   : <Quiet>No figures yet</Quiet>}
               </Card>
-              <Card title="Porthos says" wide={4}>
-                <Figures card={answer.porthos} asOf={answer.asOf}>
+              <Card title="Our scanner says" wide={4}>
+                <Figures card={answer.scanner} asOf={answer.asOf}>
                   {({ ready, looked }) => <Typography><b>{ready ? 'Ready.' : 'Not ready.'}</b> Looked at {moment(looked, answer.asOf)}</Typography>}
                 </Figures>
               </Card>

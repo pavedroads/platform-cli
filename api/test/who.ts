@@ -3,5 +3,5 @@ export const WHO: Record<string, string[]> = {
   'leila-haddad': ['person', 'team'], 'sofia-marques': ['person', 'team'], 'ben-whitfield': ['person'],             // an engineer, an approver, and Product
   'ravi-shah': ['person'], 'chloe-dubois': ['person', 'on-call'], 'daniel-okafor': ['person', 'security'], 'tom-fischer': ['person', 'platform'],
   'an-auditor': ['guest'], 'nobody-we-know': [],
-  'pave-approval': ['pave-approval'], 'letterbox-production': ['letterbox'], 'look-door-production': ['look-door'],
+  approval: ['approval'], 'letterbox-production': ['letterbox'], 'look-door-production': ['look-door'],
 }

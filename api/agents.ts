@@ -1,7 +1,7 @@
 // Our agents, and the one switch that stops them. What an agent may do stands on its card, on `main` of `platform-agents`, and that repository also says how a card is read.
 // Everybody of ours may stop one or all, alone and at once. Starting again takes two, and one of them knows its work.
 import { createHash } from 'node:crypto'
-import { aboutAgent, pause, pauseOf, resume, seriousMistake, type Card, type Person, type Standing, type Switch, type Tests } from '@pavedroads/agents'
+import { aboutAgent, pause, pauseOf, resume, seriousMistake, type Card, type Person, type Standing, type Switch, type Tests } from '@pavedroads/platform-agents'
 import { parse } from 'yaml'
 import { again, answered, once } from './calls.ts'
 import { alarm, fineAgain } from './clock.ts'

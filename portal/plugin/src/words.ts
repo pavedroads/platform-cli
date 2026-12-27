@@ -88,7 +88,7 @@ export const person = (account: string) => account.split('-').map(large).join(' 
 
 /** Some lines in a record are written by a program of ours, and not by a person. */
 export const program = (who: string) =>
-  who.startsWith('letterbox-') ? `The letterbox of ${who.slice(10)}` : ({ 'org-admin': 'The program of company-org', porthos: 'Porthos', pave: 'Pave', 'pave-releases': 'Pave', 'look-door': 'The door for looks', 'pave-approval': 'The approval page' } as Record<string, string>)[who]
+  who.startsWith('letterbox-') ? `The letterbox of ${who.slice(10)}` : ({ 'org-admin': 'The program of company-org', scanner: 'The scanner', pave: 'Pave', 'pave-releases': 'Pave', 'look-door': 'The door for looks', approval: 'The approval service' } as Record<string, string>)[who]
 
 /** "partner/card-processor" is "card processor". */
 export const plain = (name: string) => (name.startsWith('partner/') ? name.slice(8).replace(/-/g, ' ') : name)
@@ -106,21 +106,21 @@ export const large = (text: string) => (/^v\d/.test(text) ? text : text.charAt(0
 /** Ends with one full stop, whether Pave sent one or not. */
 export const sentence = (text: string) => (/[.?!]$/.test(text) ? text : `${text}.`)
 
-/** Nobody here is late: "GitHub asks us to wait until 06:40", "Porthos does not answer". */
+/** Nobody here is late: "GitHub asks us to wait until 06:40", "The scanner does not answer". */
 export const silence = (what = '') => /^GitHub (asks|wants) |^[^,]+ (does|did) not answer\b/.test(what)
 
-/** "Waits for the database". What is a sentence already stays as it is: "v1.1.0 gets 10 of 100 calls". Our check on GitHub has the name that the page for a yes gives it. */
-export const waits = (what: string) => (/^v\d/.test(what) || silence(what) ? what : `Waits for ${what === 'the check of pave-approval' ? 'our own check' : what}`)
+/** "Waits for the database". What is a sentence already stays as it is: "v1.1.0 gets 10 of 100 calls". Our check on GitHub has the name that the approval page gives it. */
+export const waits = (what: string) => (/^v\d/.test(what) || silence(what) ? what : `Waits for ${what === 'the check of the approval service' ? 'our own check' : what}`)
 
 /** The mark of one place. Red says that something is wrong, and a version that only starts is not ill. */
 export const wellIn = (place: { healthy?: boolean; says?: string }) => (place.healthy === false && /^v\S+ starts\b/.test(place.says ?? '') ? undefined : place.healthy)
 
-/** What something waits for and since when. A check often says more: "pave-approval, which says: Leila asked for it. Sofia can say yes." */
+/** What something waits for and since when. A check often says more: "the approval service, which says: Leila asked for it. Sofia can say yes." */
 export function waiting(what: string, since?: string): string {
   if (silence(what)) return `${sentence(what)} It goes on by itself after that.`
   const [, who = what, said] = what.match(/^(.+?), which says: (.+)$/s) ?? []
-  // The check on GitHub is called pave-approval. People know the page behind it.
-  return `${sentence(waits(who === 'pave-approval' ? 'the approval page' : who) + (since ? `, since ${since}` : ''))}${said ? ` It says: ${sentence(said)}` : ''}`
+  // People know the approval page, and not the service behind it.
+  return `${sentence(waits(who === 'the approval service' ? 'the approval page' : who) + (since ? `, since ${since}` : ''))}${said ? ` It says: ${sentence(said)}` : ''}`
 }
 
 /** What is under way, in front of what it waits for: "Test copy: Waits for room for one more". An ask that has no word here goes without. */

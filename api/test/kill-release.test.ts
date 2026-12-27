@@ -21,7 +21,7 @@ test('A release and the way back, killed after each change: one request, one tag
     const { body: { record } } = await ask(w, life, 'leila-haddad', '/v1/releases', { app: 'refunds' })
     await w.until('the request', () => titles(w, 'platform-deployments').some(title => title.startsWith(`Release refunds ${version} to production`)), undefined, 25)
     w.approve()
-    await ask(w, life, 'pave-approval', '/v1/approval/answers', { record, answer: 'yes', by: 'sofia-marques', note: 'rehearsal' })
+    await ask(w, life, 'approval', '/v1/approval/answers', { record, answer: 'yes', by: 'sofia-marques', note: 'rehearsal' })
     await w.until('Git names it', () => production()?.image === image, () => w.approve(), 25)
     w.deploy(); w.kube.healthy('refunds', 'production')
     await w.until('Latest', async () => (await records.row(record))!.state === 'done', () => w.approve(), 25)

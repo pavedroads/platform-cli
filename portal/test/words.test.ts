@@ -64,7 +64,7 @@ test('What Pave does not know breaks no page', () => {
 
 test('What something waits for, and what is a sentence already', () => {
   assert.equal(waits('the database'), 'Waits for the database')
-  assert.equal(waits('the check of pave-approval'), 'Waits for our own check')
+  assert.equal(waits('the check of the approval service'), 'Waits for our own check')
   assert.equal(waits('v1.1.0 gets 10 of 100 calls'), 'v1.1.0 gets 10 of 100 calls')
   for (const said of ['GitHub asks us to wait until 06:40', 'GitHub does not answer', 'The store of figures does not answer']) assert.equal(waiting(said, '06:32 today'), `${said}. It goes on by itself after that.`)
   assert.equal(waits('the platform cluster, which does not answer'), 'Waits for the platform cluster, which does not answer')
@@ -75,7 +75,7 @@ test('What something waits for, and what is a sentence already', () => {
 test('Pave hands on what a check says, and the page still speaks in sentences', () => {
   assert.equal(waiting('the repository', '09:07 today'), 'Waits for the repository, since 09:07 today.')
   assert.equal(waiting('v1.1.0 gets 10 of 100 calls'), 'v1.1.0 gets 10 of 100 calls.')
-  assert.equal(waiting('pave-approval, which says: Leila asked for it. Sofia can say yes.', '04:08 today'), 'Waits for the approval page, since 04:08 today. It says: Leila asked for it. Sofia can say yes.')
+  assert.equal(waiting('the approval service, which says: Leila asked for it. Sofia can say yes.', '04:08 today'), 'Waits for the approval page, since 04:08 today. It says: Leila asked for it. Sofia can say yes.')
   assert.equal(whoSays(['Security and from Ravi']), 'Security and Ravi')
   for (const says of ['v1.0.0 starts', 'v1.0.0 starts, and nobody can call it yet', 'v1.0.1 starts beside v1.0.0']) assert.equal(wellIn({ healthy: false, says }), undefined, says)
   assert.deepEqual([wellIn({ healthy: false, says: 'v1.0.0 is blocked: no cluster starts it any more' }), wellIn({ healthy: false, says: 'v1.0.0 does not start: it finds no database' }), wellIn({ healthy: true })], [false, false, true])
@@ -91,7 +91,7 @@ test('Names', () => {
   assert.equal(title('checkout'), 'Checkout')
   assert.equal(person('leila-haddad'), 'Leila Haddad')
   assert.deepEqual([program('letterbox-production'), program('org-admin'), program('leila-haddad')], ['The letterbox of production', 'The program of company-org', undefined])
-  assert.deepEqual([program('look-door'), program('pave-approval'), program('pave-releases')], ['The door for looks', 'The approval page', 'Pave'])
+  assert.deepEqual([program('look-door'), program('approval'), program('pave-releases')], ['The door for looks', 'The approval service', 'Pave'])
   assert.equal(list(['a', 'b', 'c']), 'a, b and c')
   assert.equal(list(['a', 'b'], 'or'), 'a or b')
 })

@@ -3,15 +3,16 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { parse } from 'yaml'
 import { isApp, listOf, meantFor, namesOf, newRepository, onGitHub, ownName, withLine, withNews } from '../apps.ts'
-import { appFile } from './company.ts'
+import { appFile, older } from './company.ts'
 import { world } from './world.ts'
 
+const [MIDDLE, FIRST] = older('product-api-payments'), REFUNDS = older('product-api-refunds')
 const LINES = `# who owns what
 .github: {team: platform, visibility: public}
 company-org: platform
 product-api-loyalty: merchants
 product-api-old-one: {team: checkout, retired: 2026-11-01}
-product-api-payments: {team: checkout, was: app-api-payments}
+product-api-payments: {team: checkout, was: ${MIDDLE}}
 product-job-payouts: settlement
 team-checkout: checkout
 `
@@ -23,8 +24,8 @@ test('One list says which repository belongs to which app, by the name of the ap
     ['payments', { team: 'checkout', repository: 'product-api-payments' }], ['payouts', { team: 'settlement', repository: 'product-job-payouts' }], ['team-checkout', { team: 'checkout', repository: 'team-checkout' }],
   ])
   // What an image from before carries: the front of before, and before that none.
-  const payments = [['product', 'api', 'payments'], ['app', 'api', 'payments'], ['payments']].map(words => words.join('-'))
-  assert.deepEqual(['payments', ...payments, 'company-org', 'practice-app'].map(name => namesOf(list, name)), [payments, payments, payments, payments, ['company-org'], ['practice-app']])
+  const payments = ['product-api-payments', MIDDLE, FIRST]
+  assert.deepEqual(['payments', ...payments, 'company-org', 'no-name-of-ours'].map(name => namesOf(list, name)), [payments, payments, payments, payments, ['company-org'], ['no-name-of-ours']])
   assert.equal(namesOf(list, 'payouts')[0], 'product-job-payouts')
   assert.equal(onGitHub(list, 'payments', '/pull/3'), 'https://github.com/pavedroads/product-api-payments/pull/3')
   assert.equal(newRepository({ type: 'web', name: 'desk' }), 'product-web-desk')
@@ -34,19 +35,19 @@ test('One list says which repository belongs to which app, by the name of the ap
 })
 
 test('No other name ever counts: a line can not take the images of another app, and two lines for one app count for nobody', () => {
-  for (const was of ['payments', 'company-org', '[payments]', '{payments: checkout}', '7', 'null']) assert.deepEqual(namesOf(listOf(`product-api-fees: {team: settlement, was: ${was}}\npayments: checkout\n`), 'fees').filter(name => !name.endsWith('fees')), [], `was: ${was}`)
+  for (const was of [FIRST, 'company-org', `[${FIRST}]`, `{${FIRST}: checkout}`, '7', 'null']) assert.deepEqual(namesOf(listOf(`product-api-fees: {team: settlement, was: ${was}}\n${FIRST}: checkout\n`), 'fees').filter(name => !name.endsWith('fees')), [], `was: ${was}`)
   for (const two of [
-    'payments: checkout\nproduct-web-payments: merchants\n', 'product-web-payments: merchants\npayments: checkout\n', 'app-api-payments: checkout\nproduct-api-payments: {team: checkout, was: app-api-payments}\n',
-    'product-api-payments: checkout\nproduct-web-payments: merchants\n', 'product-api-payments: merchants\npayments: merchants\nproduct-web-payments: {team: checkout, was: payments}\n',
+    `${FIRST}: checkout\nproduct-web-payments: merchants\n`, `product-web-payments: merchants\n${FIRST}: checkout\n`, `${MIDDLE}: checkout\nproduct-api-payments: {team: checkout, was: ${MIDDLE}}\n`,
+    'product-api-payments: checkout\nproduct-web-payments: merchants\n', `product-api-payments: merchants\n${FIRST}: merchants\nproduct-web-payments: {team: checkout, was: ${FIRST}}\n`,
   ]) assert.deepEqual([...listOf(`${two}product-api-ledger: settlement\n`)], [['payments', { team: '', repository: '' }], ['ledger', { team: 'settlement', repository: 'product-api-ledger' }]], two)
   assert.deepEqual([...listOf(undefined)], [])
-  assert.deepEqual(listOf('payments:\n').get('payments'), { team: undefined, repository: 'payments' }, 'a line without a team stops nobody else')
+  assert.deepEqual(listOf('product-api-payments:\n').get('payments'), { team: undefined, repository: 'product-api-payments' }, 'a line without a team stops nobody else')
 })
 
-for (const first of ['app-api-refunds', 'product-api-refunds']) test(`Two lines for one app, ${first} and product-web-refunds: nothing goes into it or out of it, and every other app goes on`, async t => {
+for (const first of [REFUNDS[0], 'product-api-refunds']) test(`Two lines for one app, ${first} and product-web-refunds: nothing goes into it or out of it, and every other app goes on`, async t => {
   const s = await scene(t), { w } = s, program = await w.start(), get = (path: string) => w.call(program, 'leila-haddad', 'GET', path)
   if (first !== s.before) { s.line(); s.rename() }
-  w.github.addRepo('product-web-refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', { 'app.yaml': appFile('payments', 'checkout') })
+  w.github.addRepo('product-web-refunds', { 'app.yaml': appFile() }); w.github.addRepo('product-api-payments', { 'app.yaml': appFile('payments', 'checkout') })
   w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-web-refunds: merchants\n` })
   w.build('product-web-refunds', 'v1.0.0'); w.build(first, 'v1.0.0')
   // Pave asks one repository after the other. Between two builds of payments it asked them all.
@@ -63,18 +64,18 @@ for (const first of ['app-api-refunds', 'product-api-refunds']) test(`Two lines 
 })
 
 test('One line changes, and the rest of it stays: who owns it, and that it ended', () => {
-  assert.equal(withNews(LINES, 'payments', { team: 'settlement' }), LINES.replace('{team: checkout, was: app-api-payments}', '{team: settlement, was: app-api-payments}'))
-  assert.equal(withNews(LINES, 'payments', { team: 'checkout', retired: '2026-12-25T09:00:00.000Z' }), LINES.replace('{team: checkout, was: app-api-payments}', '{team: checkout, was: app-api-payments, retired: 2026-12-25}'))
+  assert.equal(withNews(LINES, 'payments', { team: 'settlement' }), LINES.replace(`{team: checkout, was: ${MIDDLE}}`, `{team: settlement, was: ${MIDDLE}}`))
+  assert.equal(withNews(LINES, 'payments', { team: 'checkout', retired: '2026-12-25T09:00:00.000Z' }), LINES.replace(`{team: checkout, was: ${MIDDLE}}`, `{team: checkout, was: ${MIDDLE}, retired: 2026-12-25}`))
   assert.equal(withNews(LINES, 'loyalty', { team: 'checkout' }), LINES.replace('product-api-loyalty: merchants', 'product-api-loyalty: checkout'))
   assert.equal(withNews(LINES, '.github', { team: 'security' }), LINES.replace('{team: platform, visibility: public}', '{team: security, visibility: public}'))
   assert.throws(() => withNews(LINES, 'fees', { team: 'checkout' }), /fees has no line of its own/)
-  assert.throws(() => withNews('payments:\n  team: checkout\n', 'payments', { team: 'settlement' }), /payments has no line of its own/, 'nobody hears that it moved while it stands there as before')
+  assert.throws(() => withNews('product-api-payments:\n  team: checkout\n', 'payments', { team: 'settlement' }), /payments has no line of its own/, 'nobody hears that it moved while it stands there as before')
   assert.equal(withLine(LINES, 'product-web-desk', 'settlement'), LINES.replace('team-checkout:', 'product-web-desk: settlement\nteam-checkout:'))
 })
 
 /** refunds, while its repository still has the front of before. `line`: company-org says its new name. `rename`: GitHub has it, about a minute later. */
 async function scene(t: TestContext) {
-  const w = await world(t), before = 'app-api-refunds', org = () => w.github.file('company-org', 'repositories.yaml')!
+  const w = await world(t), [before] = REFUNDS, org = () => w.github.file('company-org', 'repositories.yaml')!
   w.github.commit('company-org', { 'repositories.yaml': `${org()}${before}: checkout\n` })
   w.github.addRepo(before, { 'app.yaml': appFile() })
   return { w, before, line: () => w.github.commit('company-org', { 'repositories.yaml': org().replace(`${before}: checkout`, `product-api-refunds: {team: checkout, was: ${before}}`) }), rename: () => w.people() }
@@ -84,11 +85,11 @@ async function live(t: TestContext) {
   const s = await scene(t), { w } = s, program = await w.start(), { records } = program.pave
   const call = async (who: string, method: string, path: string, body?: object) => { const said = await w.call(program, who, method, path, body); assert.ok(said.status < 300, JSON.stringify(said.body)); return said.body }
   const count = async () => (await records.sql`select 1 from records where ask = 'image' and state = 'done'`).length, state = async (record: string) => (await records.row(record))!.state
-  const goes = () => { w.approve(title => /production/.test(title)); w.deploy(); w.porthos() }
+  const goes = () => { w.approve(title => /production/.test(title)); w.deploy(); w.scanner() }
   const staged = async (version: string) => { const had = await count(), built = w.build('refunds', version); await w.until(`${version} is in staging`, async () => await count() > had, goes); w.kube.healthy('refunds', 'staging', 31); return built }
   const production = () => parse(w.github.file('platform-deployments', 'apps/refunds/production.yaml') ?? 'null'), page = (version: string) => w.github.repo(w.at('refunds')).releases.find(one => one.tag_name === version)!
   const asks = async (): Promise<string> => (await call('leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).record
-  const agrees = async (record: string) => { w.approve(); await call('pave-approval', 'POST', '/v1/approval/answers', { record, answer: 'yes', by: 'sofia-marques', note: 'rehearsal' }) }
+  const agrees = async (record: string) => { w.approve(); await call('approval', 'POST', '/v1/approval/answers', { record, answer: 'yes', by: 'sofia-marques', note: 'rehearsal' }) }
   const runs = async (record: string, version: string) => { await w.until(`Git names ${version}`, () => production()?.version === version, () => w.approve()); w.deploy(); w.kube.healthy('refunds', 'production'); await w.until(`${version} is Latest`, async () => await state(record) === 'done') }
   const first = await staged('v1.0.0'), one = await asks()
   await agrees(one); await runs(one, 'v1.0.0')
@@ -105,7 +106,7 @@ async function live(t: TestContext) {
 }
 
 test('loyalty starts: company-org, GitHub and the laptop say product-api-loyalty, everything else says loyalty, from its first line to its customers', async t => {
-  const w = await world(t), program = await w.start(), { records } = program.pave, turn = () => { w.approve(title => /production/.test(title)); w.people(); w.deploy(); w.porthos() }, call = (method: string, path: string, body?: object) => w.call(program, 'leila-haddad', method, path, body)
+  const w = await world(t), program = await w.start(), { records } = program.pave, turn = () => { w.approve(title => /production/.test(title)); w.people(); w.deploy(); w.scanner() }, call = (method: string, path: string, body?: object) => w.call(program, 'leila-haddad', method, path, body)
   const app = { name: 'loyalty', team: 'checkout', type: 'api', language: 'node', purpose: 'Remembers who comes back', tier: 'low', data: 'internal' }, plan = await call('POST', '/v1/apps?plan=yes', app), said = await call('POST', '/v1/apps', app)
   assert.equal(plan.body.would[0], 'repository pavedroads/product-api-loyalty')
   assert.equal((await call('GET', '/v1/apps/loyalty')).body.links.code, 'https://github.com/pavedroads/product-api-loyalty', 'also before company-org has the line')
@@ -123,7 +124,7 @@ test('loyalty starts: company-org, GitHub and the laptop say product-api-loyalty
   w.kube.healthy('loyalty', 'staging', 31)
   const release = (await call('POST', '/v1/releases', { app: 'loyalty' })).body.record
   await w.until('the request', () => w.github.repo('platform-deployments').pulls.at(-1)!.title === 'Release loyalty v1.0.0 to production')
-  w.approve(); await w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record: release, answer: 'yes', by: 'sofia-marques' })
+  w.approve(); await w.call(program, 'approval', 'POST', '/v1/approval/answers', { record: release, answer: 'yes', by: 'sofia-marques' })
   await w.until('Git names it', () => w.github.file('platform-deployments', 'apps/loyalty/production.yaml'))
   w.deploy(); w.kube.healthy('loyalty', 'production')
   await w.until('Latest', async () => (await records.row(release))!.state === 'done')
@@ -204,13 +205,13 @@ const NO = 'There is no build record that counts for this image'
 test('Built while the name changed: an image is one of refunds when its record names the repository of now or of before, and no other name counts', async t => {
   const verdict = await verdicts(t)
   assert.equal(await verdict('v1.0.0', {}), 'counts')
-  assert.equal(await verdict('v1.0.1', { began: 'app-api-refunds', signed: 'app-api-refunds' }), 'counts', 'built before')
-  assert.equal(await verdict('v1.0.2', { began: 'app-api-refunds', signed: 'product-api-refunds' }), 'counts', 'it began before, and was signed after')
-  assert.equal(await verdict('v1.0.3', { began: 'refunds', signed: 'refunds' }), 'counts', 'built when the name had no front at all')
-  for (const signed of ['payments', 'product-api-payments', 'product-web-refunds', 'app-web-refunds', 'refund', 'company-org']) assert.equal(await verdict(`v1.1.${signed.length}`, { signed }), NO, signed)
+  assert.equal(await verdict('v1.0.1', { began: REFUNDS[0], signed: REFUNDS[0] }), 'counts', 'built before')
+  assert.equal(await verdict('v1.0.2', { began: REFUNDS[0], signed: 'product-api-refunds' }), 'counts', 'it began before, and was signed after')
+  assert.equal(await verdict('v1.0.3', { began: REFUNDS[1], signed: REFUNDS[1] }), 'counts', 'built when the name had no front at all')
+  for (const signed of [FIRST, 'product-api-payments', 'product-web-refunds', older('product-web-refunds')[0], 'refund', 'company-org']) assert.equal(await verdict(`v1.1.${signed.length}`, { signed }), NO, signed)
 })
 
-for (const name of ['refunds', 'app-api-refunds']) test(`Somebody takes a name of before: what a new repository called ${name} builds never runs as refunds, because GitHub gave it another number`, async t => {
+for (const name of REFUNDS) test(`Somebody takes a name of before: what a new repository called ${name} builds never runs as refunds, because GitHub gave it another number`, async t => {
   const verdict = await verdicts(t), before = { began: name, signed: name }
   assert.equal(await verdict('v1.0.0', before), 'counts')
   assert.equal(await verdict('v1.0.1', { ...before, number: '1' }), NO)

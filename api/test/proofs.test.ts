@@ -25,7 +25,7 @@ test('a real record counts for the right workflow, repository and branch', async
 test('another workflow, version, repository, branch, kind of statement or organisation does not count', async () => {
   for (const wrong of [
     { ...right, signers: [workflow('platform-workflows', 'app.yml', 'v1.3.0')] }, { ...right, signers: [signer.replace('main', 'mai')] }, { ...right, signers: [signer.replace('cosign.yml', 'cosignXyml')] }, { ...right, signers: [] },
-    { ...right, repository: 'refunds' }, { ...right, branch: 'other' }, { ...right, type: PARTS_LIST },
+    { ...right, repository: 'product-api-refunds' }, { ...right, branch: 'other' }, { ...right, type: PARTS_LIST },
   ]) await assert.rejects(check(image, [bundle], wrong), NoProof, JSON.stringify(wrong))
   await assert.rejects(proofChecker({ trust, owner: { ...kyverno, number: '1' } })(image, [bundle], right), /another kyverno/)
 })

@@ -1,8 +1,8 @@
 // Every answer that a test gets is held against the contract in `company-specs`: the form it names for this call and this status.
 import { createRequire } from 'node:module'
-import { callFor, follow, formOf, nameOfForm } from '@pavedroads/specs/api'
+import { callFor, follow, formOf, nameOfForm } from '@pavedroads/company-specs/api'
 
-const theirs = createRequire(import.meta.resolve('@pavedroads/specs/package.json')), Ajv = theirs('ajv/dist/2020.js').default
+const theirs = createRequire(import.meta.resolve('@pavedroads/company-specs/package.json')), Ajv = theirs('ajv/dist/2020.js').default
 const ajv = new Ajv({ strict: false, allErrors: true, validateFormats: false }), ready = new Map<string, any>()
 ajv.addSchema(theirs('./contracts/common/v1/common.schema.json'))
 const checkOf = (name: string): any => {

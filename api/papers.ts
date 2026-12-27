@@ -1,4 +1,4 @@
-// Orders of pave-approval for the sign-in: whom it puts out, and whom it lets in again. Pave only carries them. It can't write one, because only pave-approval can sign it.
+// Orders of the approval service for the sign-in: whom it puts out, and whom it lets in again. Pave only carries them. It can't write one, because only the approval service can sign it.
 import { decodeJwt } from 'jose'
 import { alarm, fineAgain } from './clock.ts'
 import { Silent } from './github.ts'
@@ -18,7 +18,7 @@ export async function carry(pave: Pave): Promise<void> {
     if (!paper) return false
     const state = await bring(pave, paper.mark)
     if (state === 'waits') throw new Silent('The sign-in does not take an order')
-    if (state !== 'done') pave.log({ level: 'error', paper: paper.source, text: `The sign-in did not do an order of pave-approval: ${state}` })
+    if (state !== 'done') pave.log({ level: 'error', paper: paper.source, text: `The sign-in did not do an order of the approval service: ${state}` })
     await sql`update seen set mark = '' where source = ${paper.source}`
     await sql`insert into seen (source, mark, at) values (${paper.source.replace('paper:', 'went:')}, ${state}, ${new Date(Date.now())}) on conflict (source) do nothing`
     return true
@@ -35,7 +35,7 @@ async function bring(pave: Pave, paper: string): Promise<Went['state']> {
   } catch { return 'waits' }
 }
 
-/** What pave-approval shows to whoever gave the order. */
+/** What the approval service shows to whoever gave the order. */
 export async function went(pave: Pave, id: string): Promise<Went> {
   const [end] = await pave.records.sql<{ mark: Went['state']; at: Date }[]>`select mark, at from seen where source = ${`went:${id}`}`
   return end ? { state: end.mark, at: end.at.toISOString() } : { state: 'waits' }
@@ -44,7 +44,7 @@ export async function went(pave: Pave, id: string): Promise<Went> {
 const LATE = 'The sign-in does not take an order of Security'
 /** After a minute somebody who has to go can still sign in. Whoever gave the order may have closed the page, so Platform is called, at any hour. Letting somebody in again can wait.
  *  A paper that got too old is followed by a new one for the same person. So the call ends by itself only when nothing waits any more, and the last paper was not refused.
- *  The call is public. Who it is, and the line that closes their sign-in by hand, stand on the page of pave-approval. */
+ *  The call is public. Who it is, and the line that closes their sign-in by hand, stand on the approval page. */
 export async function tellLate(pave: Pave): Promise<void> {
   const { sql } = pave.records, waiting = await sql<{ mark: string; at: Date }[]>`select mark, at from seen where source like 'paper:%' and mark <> ''`
   if (waiting.some(paper => !letsIn(paper.mark) && paper.at.getTime() < Date.now() - 60_000)) {

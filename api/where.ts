@@ -81,7 +81,7 @@ export class Where {
   /** The open release, until the release controller has it. It went back when the controller refused it, or when its record says so. */
   private asked({ record, input: { version, image, waits }, step, back }: { record: string; input: any; step: string; back: boolean }, stand: Stand | undefined): Asked | undefined {
     if (back || ['latest', 'tell'].includes(step) || (stand?.wish.release.image === image && stand!.state?.refused.includes(stand!.wish.release.id))) return undefined
-    const before = { 'look-once-more': 'Porthos, which looks at it once more', freeze: waits, production: waits }[step]
+    const before = { 'look-once-more': 'the scanner, which looks at it once more', freeze: waits, production: waits }[step]
     return { record, version, image, ...(before ? { waits: before } : {}) }
   }
 

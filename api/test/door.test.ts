@@ -12,7 +12,7 @@ async function scene(t: TestContext) {
   w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }); w.github.addRepo('product-api-payments', {}); w.github.addRepo('product-api-payouts', {}); w.github.addRepo('platform-clusters', {})
   const program = await w.start(), image = w.build('refunds')
-  await w.until('it is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], () => { w.approve(); w.deploy(); w.porthos() })
+  await w.until('it is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], () => { w.approve(); w.deploy(); w.scanner() })
   return { w, program, image }
 }
 
@@ -92,14 +92,14 @@ test('That was not me: what waits is refused, the image is blocked, and Security
   assert.match((await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).body.message, /blocked/)
 })
 
-test('Somebody has to go at once: Pave carries the order of pave-approval to the sign-in, also when that was away for a moment', async t => {
+test('Somebody has to go at once: Pave carries the order of the approval service to the sign-in, also when that was away for a moment', async t => {
   const w = await world(t), papers: string[] = [], tries: string[] = []
   let mood = 503, slow = 0
   const people = createServer(async (ask, answer) => { let text = ''; for await (const piece of ask) text += piece; tries.push(text); if (slow) await new Promise(done => setTimeout(done, slow)); if (mood === 200) papers.push(`${ask.method} ${ask.url} ${text}`); answer.writeHead(mood).end(mood === 404 ? '{"error": "x has no account here"}' : '{}') })
   await new Promise<void>(done => people.listen(0, '127.0.0.1', done))
   t.after(() => { people.closeAllConnections(); people.close() })
   w.parts.settings.people = `http://127.0.0.1:${(people.address() as { port: number }).port}`
-  const program = await w.start(), send = (paper: string) => w.call(program, 'pave-approval', 'POST', '/v1/approval/orders', { paper }), said = await send('one.signed.paper')
+  const program = await w.start(), send = (paper: string) => w.call(program, 'approval', 'POST', '/v1/approval/orders', { paper }), said = await send('one.signed.paper')
   assert.deepEqual([said.status, said.body.state, papers], [202, 'waits', []])
   mood = 200
   await w.until('it is there', () => papers.length)
@@ -161,7 +161,7 @@ test('What the portal and the command read: people, apps, a team, costs, and why
   const app = await get('/v1/apps/refunds')
   assert.deepEqual(app.runs.places.map(({ since, ...place }: any) => place), [{ environment: 'production', waitsFor: 'the first release' }, { environment: 'staging', version: 'v1.0.0', healthy: true }, { environment: 'development', version: 'v1.0.0', healthy: true }])
   assert.deepEqual(app.runs.places.map((place: any) => !!Date.parse(place.since)), [false, true, true], 'since when it runs as it does now')
-  assert.deepEqual([app.porthos.ready, app.cost.total, app.logs], [true, 11, undefined])
+  assert.deepEqual([app.scanner.ready, app.cost.total, app.logs], [true, 11, undefined])
   assert.equal(app.links.runbook, 'https://github.com/pavedroads/product-api-refunds/blob/main/docs/when-it-fails.md', 'the page that each golden path brings along')
   assert.deepEqual((await get('/v1/apps/refunds', 'ravi-shah')).logs, { no: 'Logs of refunds are for Checkout and who is on call' })
   assert.deepEqual((await get('/v1/apps/refunds/releases')).next.version, 'v1.0.0')
@@ -198,7 +198,7 @@ test('Our own repositories and the wikis of the teams are no apps: nobody ends o
   assert.deepEqual((await call('GET', '/v1/apps/org')).slice(0, 2), [404, 'There is no app called org.'], 'and nobody is sent to one of ours')
   assert.equal(Number((await program.pave.records.sql`select count(*) as n from records where app = any(${['company-org', 'platform-cli', 'team-platform']})`)[0]!.n), 0)
   // An alarm in one of ours has a run record all the same. This is the one call that finds it by name, and an auditor may ask too.
-  w.github.issue('company-org', { title: 'Alarm: a commit came past us in company-org', labels: ['alarm'], by: 'pavedroads-pave-approval[bot]', body: 'A commit came past us.' })
+  w.github.issue('company-org', { title: 'Alarm: a commit came past us in company-org', labels: ['alarm'], by: 'pavedroads-approval[bot]', body: 'A commit came past us.' })
   const [alarm] = await w.until('the alarm has a number', async () => { const rows = await program.pave.records.sql<{ record: string }[]>`select record from records where app = 'company-org'`; return rows.length > 0 && rows }, () => { w.people() })
   const { status, body } = await w.call(program, 'an-auditor', 'GET', '/v1/records?about=company-org')
   assert.deepEqual([status, body.parts.map((one: any) => [one.name, one.what, one.records])], [200, [['company-org', 'One of our own repositories', [alarm!.record]]]])

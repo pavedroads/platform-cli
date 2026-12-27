@@ -1,8 +1,8 @@
-// The images of others that we may use: the cards of `platform-images`, who looks after each, until when it is mended, which of our apps stand on it, and what Porthos found in it.
+// The images of others that we may use: the cards of `platform-images`, who looks after each, until when it is mended, which of our apps stand on it, and what the scanner found in it.
 import { parse } from 'yaml'
 import { isMissing } from './github.ts'
 import type { Pave } from './pave.ts'
-import { findingsOf, inWords } from './porthos.ts'
+import { findingsOf, inWords } from './scanner.ts'
 import { called, type Somebody } from './rights.ts'
 
 type Card = { name: string; owner: string; purpose: string; use: 'base' | 'tool' | 'as-is'; ends: string; next?: string }
@@ -52,7 +52,7 @@ function turnedDown(list = ''): { name: string; why: string; instead: string; lo
 export async function imagesOf(pave: Pave, who: Somebody, apps: App[]): Promise<object> {
   const [{ files }, on] = await Promise.all([pave.ours.main('platform-images'), standing(pave, apps)]), cards = [...files].filter(([path, text]) => /^[a-z0-9-]+\.yaml$/.test(path) && /^kind: Image$/m.test(text)), order = ['base', 'as-is', 'tool']
   const found = async ({ name, owner }: Card): Promise<object> => {
-    if (!who.security && !who.teams.some(one => one.team === owner)) return { no: `What Porthos found in ${name} is for ${called(owner)} and Security` }
+    if (!who.security && !who.teams.some(one => one.team === owner)) return { no: `What the scanner found in ${name} is for ${called(owner)} and Security` }
     const all = await findingsOf(pave, `images/${name}`).catch(() => undefined)
     return all ? { list: all.map(one => ({ what: inWords(one), ...(one.lastDay ? { lastDay: one.lastDay } : {}), ...(one.fix ? { fix: `${one.package} ${one.fix}` } : {}) })) } : { waitsFor: 'GitHub, which does not answer' }
   }

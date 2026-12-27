@@ -1,5 +1,5 @@
 // The way to customers, and back. One of our own tools has no customers and no calls: somebody asks for its next version, and others install it.
-import { tools } from '@pavedroads/specs/words'
+import { tools } from '@pavedroads/company-specs/words'
 import { appName } from '../app-file.ts'
 import type { Input, Output } from '../commands.ts'
 import { follow } from '../follow.ts'

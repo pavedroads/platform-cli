@@ -14,15 +14,15 @@ async function ready(t: TestContext, patience?: Patience) {
   if (patience) w.parts.github.patience = patience
   w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() })
-  const program = await w.start(), turn = () => { w.approve(title => /production/.test(title)); w.deploy(); w.porthos() }
+  const program = await w.start(), turn = () => { w.approve(title => /production/.test(title)); w.deploy(); w.scanner() }
   const first = w.build('refunds', 'v1.0.0')
   await w.until('v1.0.0 is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], turn)
   w.kube.healthy('refunds', 'staging', 31)
   return { w, program, turn, first }
 }
 const NOBODY = 'Nobody can call refunds in production: its app.yaml opens api to nobody. For everybody, write openTo: [public] under api'
-const say = (w: World, program: Program, answer: 'yes' | 'no', record: string, by: string, more = {}) => w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record, answer, by, ...more })
-/** pave-approval: Sofia agreed. The check first, then the answer, as it does it. */
+const say = (w: World, program: Program, answer: 'yes' | 'no', record: string, by: string, more = {}) => w.call(program, 'approval', 'POST', '/v1/approval/answers', { record, answer, by, ...more })
+/** The approval service: Sofia agreed. The check first, then the answer, as it does it. */
 const sofia = async (w: World, program: Program, record: string) => { w.approve(); await say(w, program, 'yes', record, 'sofia-marques', { note: 'rehearsal' }) }
 const production = (w: World) => parse(w.github.file('platform-deployments', 'apps/refunds/production.yaml') ?? 'null')
 const page = (w: World, version: string) => w.github.repo('product-api-refunds').releases.find(one => one.tag_name === version)!
@@ -116,7 +116,7 @@ test('The first version is closed for ten minutes: no call gets to it, and its p
   assert.deepEqual((await read('/v1/apps/refunds/releases')).versions.map((one: any) => [one.version, one.share]), [['v1.0.0', 0]])
 })
 
-test('Pave refuses a promote and says what is missing: staging, 30 minutes, Porthos, a door, a release under way, somebody else', async t => {
+test('Pave refuses a promote and says what is missing: staging, 30 minutes, the scanner, a door, a release under way, somebody else', async t => {
   const { w, program, first } = await ready(t), ask = async (who = 'leila-haddad', app = 'refunds') => { const { status, body } = await w.call(program, who, 'POST', '/v1/releases', { app }); return [status, body.message] }
   assert.deepEqual(await ask('ravi-shah'), [403, 'refunds belongs to Checkout. An engineer or an approver of that team can do it.'])
   assert.deepEqual(await ask('leila-haddad', 'payments'), [422, 'payments does not run in staging yet.'])
@@ -132,7 +132,7 @@ test('Pave refuses a promote and says what is missing: staging, 30 minutes, Port
   w.kube.healthy('refunds', 'staging', 31)
   const proofs = w.github.repo('security-scanning').proofs, looked = proofs.get(first.image)!
   proofs.delete(first.image)
-  assert.deepEqual(await ask(), [422, 'Porthos has not said ready for v1.0.0.'])
+  assert.deepEqual(await ask(), [422, 'The scanner has not said ready for v1.0.0.'])
   proofs.set(first.image, looked)
   w.github.commit('security-guardrails', { 'blocked.yaml': `- ${first.image} # R-1\n` })
   assert.match(String((await ask())[1]), /is blocked/)
@@ -208,18 +208,18 @@ test('Whom a version reaches: everybody, some of our apps, nobody, or nobody at 
   assert.deepEqual([reached(app(undefined, 'job 1.2.0'), 'v1.0.0'), nobodyCalls(app(undefined, 'job 1.2.0'))], ['v1.0.0 does its work now', undefined])
 })
 
-test('A yes of Porthos that has ended: it looks once more, and the release goes on by itself', async t => {
-  const { w, program, first } = await ready(t), porthos = w.github.repo('security-scanning'), looks = () => porthos.events.filter(one => one.payload.image === first.image).length, old = porthos.proofs.get(first.image)!, hours = (n: number) => new Date(Date.now() + n * 3600_000).toISOString()
+test('A yes of the scanner that has ended: it looks once more, and the release goes on by itself', async t => {
+  const { w, program, first } = await ready(t), scanner = w.github.repo('security-scanning'), looks = () => scanner.events.filter(one => one.payload.image === first.image).length, old = scanner.proofs.get(first.image)!, hours = (n: number) => new Date(Date.now() + n * 3600_000).toISOString()
   const until = (end: string) => ({ ...old[0] as any, predicate: { image: first.image, until: end, exceptions: [] } }), before = looks()
-  porthos.proofs.set(first.image, [until(hours(-1))])
+  scanner.proofs.set(first.image, [until(hours(-1))])
   const said = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
-  assert.deepEqual([said.status, said.body.waitsFor], [202, 'Porthos, which looks once more. Its last yes is too old'], JSON.stringify(said.body))
+  assert.deepEqual([said.status, said.body.waitsFor], [202, 'the scanner, which looks once more. Its last yes is too old'], JSON.stringify(said.body))
   await w.until('it was asked', () => looks() === before + 1)
   await new Promise(done => setTimeout(done, 200))
-  assert.equal(w.github.repo('platform-deployments').pulls.some(pull => /production/.test(pull.title)), false, 'nobody is asked before Porthos looked')
-  porthos.proofs.set(first.image, [until(hours(-1)), until(hours(48))])
+  assert.equal(w.github.repo('platform-deployments').pulls.some(pull => /production/.test(pull.title)), false, 'nobody is asked before the scanner looked')
+  scanner.proofs.set(first.image, [until(hours(-1)), until(hours(48))])
   const pull = await w.until('the request', () => w.github.repo('platform-deployments').pulls.find(one => /v1.0.0 to production/.test(one.title)))
-  assert.doesNotMatch(pull.body, /Porthos did not answer/)
+  assert.doesNotMatch(pull.body, /the scanner did not answer/)
 
   // Nobody agrees for two days: it looks again, so that a late yes still counts.
   const real = Date.now
@@ -259,7 +259,7 @@ test('A real account wrote it and said yes: no record, no page and no text on Gi
   assert.ok((await lines(program, record)).includes('a-real-account said yes'))
 })
 
-test('Somebody writes a yes into Pave: GitHub does not merge it without the check of pave-approval', async t => {
+test('Somebody writes a yes into Pave: GitHub does not merge it without the check of the approval service', async t => {
   const { w, program } = await ready(t), { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
   await w.until('the request', () => w.github.repo('platform-deployments').pulls.at(-1)?.title === 'Release refunds v1.0.0 to production')
   await program.pave.records.say(record, 'sofia-marques', 'agreed', {})

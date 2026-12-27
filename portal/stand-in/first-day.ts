@@ -3,7 +3,7 @@
 import type { App, Apps, Card, Cost, Goal, Objectives, Releases, RunRecord, Security, Team, Why } from '../plugin/src/answers.ts'
 
 const figures = { waitsFor: 'the figures of this app' }
-const look = { waitsFor: 'the first look of Porthos' }
+const look = { waitsFor: 'the first look of the scanner' }
 const onlyGoals = (card: Card<{ goals: Goal[] }>) => ({ goals: 'goals' in card ? card.goals.map(({ what, goal }) => ({ what, goal })) : [] })
 
 export const firstDay = {
@@ -20,7 +20,7 @@ export const firstDay = {
     asOf, next: { version: 'v1.3.0', label: 'minor', says: 'Runs in staging.', changes: [] },
     versions: versions.map(({ read, ...version }, n) => (n === 0 ? version : { ...version, wrote: '', asked: '', agreed: undefined, live: '', record: '' })),
   }),
-  security: ({ asOf }: Security): Security => ({ asOf, porthos: { ready: true, looked: asOf }, findings: look, exceptions: [], rules: look }),
+  security: ({ asOf }: Security): Security => ({ asOf, scanner: { ready: true, looked: asOf }, findings: look, exceptions: [], rules: look }),
   why: (why: Why): Why => ({ ...why, parts: why.parts.map(({ name, what }) => ({ name, what, why: '', asked: { by: 'before Pave', at: '' }, records: [] })) }),
   team: (team: Team): Team => ({
     ...team, morning: { waitsFor: 'its first morning, at 09:00' }, links: {},

@@ -46,7 +46,7 @@ test('A name app.yaml does not know, a value that is not sealed, somebody else, 
 
 test('The approval machine is down: production takes no secret, staging does, and nothing is kept of what was refused', async t => {
   const { w, program, set } = await scene(t), value = sealed(), no = [503, 'The approval machine does not answer. Platform is on it. Going back still works: pave release rollback refunds.']
-  await w.call(program, 'pave-approval', 'GET', '/v1/approval/asks')
+  await w.call(program, 'approval', 'GET', '/v1/approval/asks')
   program.pave.good.set('approval', Date.now() - 200_000)
   const { status, body } = await set('leila-haddad', { environment: 'production', sealed: value })
   assert.deepEqual([status, body.message], no)
@@ -64,11 +64,11 @@ test('A new key for production: Owen sees the same number and agrees, and it tra
   const { w, program, set, box } = await scene(t), said = await set('leila-haddad', { environment: 'production' })
   assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from Sofia, Yuki or Owen, or from somebody in Settlement'], JSON.stringify(said.body))
   assert.deepEqual(await box('production'), [], 'nothing leaves before the yes')
-  const [ask] = (await w.call(program, 'pave-approval', 'GET', '/v1/approval/asks')).body
+  const [ask] = (await w.call(program, 'approval', 'GET', '/v1/approval/asks')).body
   assert.deepEqual([ask.kind, ask.environment, ask.secret, ask.sealed.slice(7, 23)], ['secret', 'production', 'api/CARD_PROCESSOR_KEY', said.body.seal.replaceAll(' ', '')])
   assert.match(ask.text, new RegExp(`The number of the seal is ${said.body.seal}`))
   const permit = { mediaType: 'application/vnd.dev.sigstore.bundle.v0.3+json' }
-  await w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record: ask.record, answer: 'yes', by: 'owen-price', permit })
+  await w.call(program, 'approval', 'POST', '/v1/approval/answers', { record: ask.record, answer: 'yes', by: 'owen-price', permit })
   const [letter] = await w.until('the letter', async () => { const all = await box('production'); return all.length && all })
   assert.deepEqual(letter.permit, permit)
   await w.call(program, 'letterbox-production', 'POST', `/v1/letters/${ask.record}`, { done: true })
@@ -84,7 +84,7 @@ test('The letterbox refuses, or the second person says no: the sealed text goes,
   assert.equal(row!.state, 'refused')
   assert.deepEqual(await box(), [])
   const two = await set('leila-haddad', { environment: 'production' })
-  await w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record: two.body.record, answer: 'no', by: 'sofia-marques', reason: 'Another number' })
+  await w.call(program, 'approval', 'POST', '/v1/approval/answers', { record: two.body.record, answer: 'no', by: 'sofia-marques', reason: 'Another number' })
   await w.until('it ends', async () => (await program.pave.records.row(two.body.record))!.state === 'refused')
   assert.deepEqual([...await program.pave.records.sql`select sealed from letters where sealed is not null`], [], 'no sealed text of an ask that ended')
 })

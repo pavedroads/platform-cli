@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { StandIn as Contract } from '@pavedroads/specs/stand-in'
+import { StandIn as Contract } from '@pavedroads/company-specs/stand-in'
 import { platform } from './help.ts'
 
 const file = `name: payouts
@@ -28,7 +28,7 @@ test('refunds starts', async t => {
   const ran = await pave('app create meals --type api --purpose "Lunch for all" --tier standard --data internal --wait')
   assert.equal(ran.exit, 0, ran.err)
   assert.equal(ran.out, `00:00 accepted, run record R-1042
-      waiting for: the check of pave-approval, usually 10 minutes
+      waiting for: the check of the approval service, usually 10 minutes
 00:43 the name is yours
       waiting for: the repository, usually 10 minutes
 01:52 repository ready: https://github.com/pavedroads/product-api-meals
@@ -281,11 +281,11 @@ test('A sentence that has ended gets no comma behind it', async t => {
   const { it, pave } = await platform(t)
   await pave('login')
   const asked = { person: 'Marta Nowak', at: new Date().toISOString() }, record = { record: 'R-1042', ask: 'create', app: 'refunds', asked, entries: [] as object[], usually: '10 minutes' }
-  const waits = ['pave-approval, which says: Marta asked for it. No yes is needed.', 'the first build']
+  const waits = ['the approval service, which says: Marta asked for it. No yes is needed.', 'the first build']
   it.says['GET /v1/apps/refunds'] = () => ({ status: 200, body: { name: 'refunds', team: 'checkout', open: waits.length ? [{ record: 'R-1042', waitsFor: waits[0], since: asked.at }] : [] } })
   it.says['GET /v1/records/R-1042'] = () => { const waitsFor = waits.shift(); return { status: 200, body: { ...record, ...(waitsFor ? { state: 'open', waitsFor } : { state: 'done' }) } } }
   const ran = await pave('app status refunds --wait')
-  assert.deepEqual([ran.exit, ran.out.split('\n').map(line => line.trim()).filter(Boolean)], [0, ['waiting for: pave-approval, which says: Marta asked for it. No yes is needed. Usually 10 minutes.', 'waiting for: the first build, usually 10 minutes']])
+  assert.deepEqual([ran.exit, ran.out.split('\n').map(line => line.trim()).filter(Boolean)], [0, ['waiting for: the approval service, which says: Marta asked for it. No yes is needed. Usually 10 minutes.', 'waiting for: the first build, usually 10 minutes']])
 })
 
 test('In the folder of an app its name can be left out', async t => {

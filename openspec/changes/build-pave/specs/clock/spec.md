@@ -6,7 +6,7 @@ Nearly everything timed on Paved Roads starts from Pave, because GitHub's own ti
 ## ADDED Requirements
 
 ### Requirement: Timed runs start on time
-Pave SHALL keep one list of timed runs, and start each within a minute of its time. Every hour: two checks in `company-org`. Every night: the paths, the whole site, the handbook's examples, the records, a copy of repositories and boards (`company-org/boards`). Every day: Porthos, the rules (`security-guardrails/rules`), on working days our own base. Every week: the tests of agents. Every month: `upkeep`, the ends of our bases, each copy of data brought back (`platform-clusters/three-clusters`).
+Pave SHALL keep one list of timed runs and start each within a minute of its time. Every hour: two checks in `company-org`. Every night: the paths, the whole site, the handbook's examples, the records, a copy of repositories and boards (`company-org/boards`). Every day: our scanner, the rules (`security-guardrails/rules`), on working days our own base. Every week: the tests of agents. Every month: `upkeep`, the ends of our bases, each data copy brought back (`platform-clusters/three-clusters`).
 
 #### Scenario: The hourly check in company-org
 - **WHEN** it is 14:00
@@ -15,8 +15,8 @@ Pave SHALL keep one list of timed runs, and start each within a minute of its ti
 ### Requirement: A run without a good end is told
 Pave SHALL ask how each of these runs ended. After two hours without a good end, Platform hears of it, in working hours. The check on the approval machine asks GitHub by itself, so a break-in at Pave can't hide the silence. It also looks for the hourly test that production runs by itself (`platform-clusters/last-check`).
 
-#### Scenario: Porthos hangs
-- **GIVEN** the daily look of Porthos started at 06:00 and hung
+#### Scenario: The scanner hangs
+- **GIVEN** the daily look of the scanner started at 06:00 and hung
 - **WHEN** nobody has seen a good end by 08:00
 - **THEN** at nine Tom finds one message with a link to the run, not one for each hour
 

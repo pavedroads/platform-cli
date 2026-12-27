@@ -6,7 +6,7 @@ import { GitHub, Silent, keyService } from '../github.ts'
 import { End, type Job, type Turn } from '../steps.ts'
 
 async function scene(t: TestContext) {
-  const world = await new StandInGitHub().listen(), app = world.addApp(6385407, 'pavedroads-pave', { contents: 'write', pull_requests: 'write', checks: 'read' }), keys = await standInKeyService(app)
+  const world = await new StandInGitHub().listen(), app = world.addApp(6385407, 'pavedroads-platform', { contents: 'write', pull_requests: 'write', checks: 'read' }), keys = await standInKeyService(app)
   t.after(() => Promise.all([world.close(), keys.close()]))
   world.addRepo('company-org', { 'repositories.yaml': 'platform-cli: platform\n' })
   world.rule = { check: APPROVAL.check, app: APPROVAL.app }
@@ -20,11 +20,11 @@ async function scene(t: TestContext) {
   return { world, github, repo, job, line, approve, said }
 }
 
-test('one pull request, merged only with the check of pave-approval on exactly this commit', async t => {
+test('one pull request, merged only with the check of the approval service on exactly this commit', async t => {
   const { world, github, repo, job, line, approve } = await scene(t), turn = () => bring(github, job('R-1001'), line('refunds'))
   assert.equal('wait' in await turn(), true)
   world.check('company-org', world.headOf(repo, repo.pulls[0]!), APPROVAL.check, 'success')                 // a workflow of somebody calls itself `approval`
-  assert.equal('wait' in await turn(), true, 'only the App pave-approval counts')
+  assert.equal('wait' in await turn(), true, 'only the App `approval` counts')
   assert.equal(repo.pulls.length, 1)
   assert.match(repo.pulls[0]!.body, /Asked by Leila Haddad\.\n\nRun record: R-1001$/)
   approve()

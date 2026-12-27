@@ -1,5 +1,5 @@
 {
-  "name": "@pavedroads/pave",
+  "name": "@pavedroads/platform-cli",
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
@@ -14,14 +14,14 @@
     "build": "node build.ts && node portal/build.ts"
   },
   "dependencies": {
-    "@pavedroads/agents": "github:pavedroads/platform-agents#fe2808caf4b66808c0e7951f47e86c051dc8a37e",
-    "@pavedroads/specs": "github:pavedroads/company-specs#eaaea974fee87a25f9cafee6c762ce853b3c1d3d",
+    "@pavedroads/company-specs": "github:pavedroads/company-specs#df7db1a276fde7f604a3d6f959f6dcb70b3899c4",
+    "@pavedroads/platform-agents": "github:pavedroads/platform-agents#5bc5c7850647f80f11354622e579b5f3f46f63c8",
     "jose": "6.3.1",
     "postgres": "3.4.11",
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@pavedroads/archetypes": "github:pavedroads/platform-archetypes#b76048df957bc9c4f69de888d41e5115cc93f223",
+    "@pavedroads/platform-archetypes": "github:pavedroads/platform-archetypes#47636326c9855dc7bd97ed72951d232a3f2b0c65",
     "@types/node": "26.6.12",
     "typescript": "7.1.2"
   }

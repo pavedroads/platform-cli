@@ -104,8 +104,8 @@ function Overview({ answer, early }: { answer: App; early: boolean }) {
             )}
           </Figures>
         </Card>
-        <Card title="Porthos says" wide={3}>
-          <Figures card={answer.porthos} asOf={asOf}>
+        <Card title="Our scanner says" wide={3}>
+          <Figures card={answer.scanner} asOf={asOf}>
             {({ ready, looked, open }) => (
               <>
                 <Typography><b>{ready ? 'Ready.' : 'Not ready.'}</b> Looked at {moment(looked, asOf)}</Typography>

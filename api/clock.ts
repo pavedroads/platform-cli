@@ -1,5 +1,5 @@
 // Everything timed starts here, because GitHub's own timer can come hours late. Each run once, also after a night without Pave, and never when the timer began it already.
-import { isRobot } from '@pavedroads/specs/words'
+import { isRobot } from '@pavedroads/company-specs/words'
 import { cardSteps } from './card.ts'
 import { isMissing } from './github.ts'
 import type { Pave } from './pave.ts'
@@ -19,7 +19,7 @@ export type Timed = {
 export const TIMED: Timed[] = [
   { name: 'people', every: 'hour', repository: 'company-org', event: 'people', workflow: 'people.yml' },
   { name: 'settings', every: 'hour', repository: 'company-org', event: 'settings', workflow: 'settings.yml' },
-  { name: 'porthos', every: 'day', at: '05:00', repository: 'security-scanning', event: 'look', workflow: 'look.yml', payload: { all: true } },
+  { name: 'scanner', every: 'day', at: '05:00', repository: 'security-scanning', event: 'look', workflow: 'look.yml', payload: { all: true } },
   { name: 'tests of agents', every: 'week', on: 1, at: '04:00', repository: 'platform-agents', event: 'tests', workflow: 'tests.yml' },
   { name: 'site', every: 'day', at: '04:00', repository: 'company-handbook', event: 'site', workflow: 'site.yml' },
   { name: 'copies of the bases', every: 'day', at: '03:00', repository: 'platform-images', event: 'copy', workflow: 'copy.yml' },
@@ -139,7 +139,7 @@ export async function lookAtTroubles(pave: Pave, minutes = 2): Promise<void> {
   await fineAgain(pave, NOT_FINISHED, what => all[what] === undefined)
 }
 const lastLine = (record: string): string => `Run record: ${record}`
-const issueOf = async (pave: Pave, record: string): Promise<any> => (await pave.github.with('platform-clusters', { issues: 'write' }).get('/issues?labels=alarm&state=all&per_page=100') as any[] ?? []).find(one => isRobot(one.user, 'pave') && one.body?.split(/\r?\n/).includes(lastLine(record)))
+const issueOf = async (pave: Pave, record: string): Promise<any> => (await pave.github.with('platform-clusters', { issues: 'write' }).get('/issues?labels=alarm&state=all&per_page=100') as any[] ?? []).find(one => isRobot(one.user, 'platform') && one.body?.split(/\r?\n/).includes(lastLine(record)))
 /** What an alarm was about is well again, so it ends, and its issue closes. Before nine in the morning there is no issue yet, and then none comes. */
 export async function fineAgain(pave: Pave, begins: string, well: (rest: string) => boolean = rest => rest === ''): Promise<void> {
   const { sql } = pave.records, open = await sql<{ record: string; text: string }[]>`select r.record, s.input->>'text' as text from records r join steps s using (record) where r.ask = 'alarm' and r.state = 'open' and s.name = 'alarm' and starts_with(s.input->>'text', ${begins})`

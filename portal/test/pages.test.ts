@@ -58,7 +58,7 @@ test('refunds is eight minutes old', async () => {
   has(await look('Leila Haddad', `${refunds}/cost`, 'What costs how much'), '£14 a month', 'Waits for the end of its first month')
   has(await look('Leila Haddad', `${refunds}/objectives`, 'On call now'), 'goal 99.9% Waits for the first call')
   has(await look('Leila Haddad', `${refunds}/releases`, 'Next version'), 'v1.0.0', 'Waits for the first release')
-  has(await look('Leila Haddad', `${refunds}/security`, 'Porthos says'), 'Waits for the first version in staging')
+  has(await look('Leila Haddad', `${refunds}/security`, 'Our scanner says'), 'Waits for the first version in staging')
   has(await look('Leila Haddad', `${refunds}/why`, 'Run records'), 'Leila Haddad, 4 March 2027, with pave', 'R-1042')
   has(await look('Leila Haddad', '/teams/checkout', 'The morning list'), 'Nothing waits.', 'refunds waits for the first release')
 })
@@ -205,7 +205,7 @@ test('v1.2.0 comes back at night', async () => {
 test('A run record that waits for a yes leads to the page for it', async () => {
   await moment('morning')
   has(await look('Marta Nowak', '/records/R-1090', 'What happened'), 'Open Waits for a yes from Marta or Ravi', 'api: copies: 2 to 3')
-  const link = await (await as('Marta Nowak')).run(`[...document.querySelectorAll('a')].find(a => a.innerText.trim() === 'Open the page for the yes').href`)
+  const link = await (await as('Marta Nowak')).run(`[...document.querySelectorAll('a')].find(a => a.innerText.trim() === 'Open the approval page').href`)
   assert.equal(link, `http://approve.pavedroads.localhost:${port}/requests/R-1090`)
 })
 
@@ -246,7 +246,7 @@ test('Ines opens refunds', async () => {
   }
   // Everybody may read the rest, and what is open elsewhere stays with its team.
   has(await look('Ines Carvalho', refunds, 'Runs now'), '£38')
-  has(await look('Ines Carvalho', `${payouts}/security`, 'Porthos says'), 'What is open in payouts is for Settlement and Security')
+  has(await look('Ines Carvalho', `${payouts}/security`, 'Our scanner says'), 'What is open in payouts is for Settlement and Security')
 })
 
 test("OpenRiti's own tabs stay as they are", async () => {
@@ -321,7 +321,7 @@ test('An address that leads nowhere says so, and leads on', async () => {
 test("Marta's morning", async () => {
   const text = await look('Marta Nowak', '/teams/settlement', 'The morning list')
   has(text, '£392 of £400', 'payouts v1.4.0 waits for Marta Nowak or Ravi Shah', 'ledger: a message failed five times', 'an update waited 14 days', 'SEC-04, last day 17 September 2027')
-  const link = await (await as('Marta Nowak')).run(`[...document.querySelectorAll('a')].find(a => a.innerText.trim() === 'Open the page for the yes').href`)
+  const link = await (await as('Marta Nowak')).run(`[...document.querySelectorAll('a')].find(a => a.innerText.trim() === 'Open the approval page').href`)
   assert.equal(link, `http://approve.pavedroads.localhost:${port}/requests/R-1090`, 'the yes is given there, never here')
   has(await look('Ines Carvalho', '/teams/settlement', 'The morning list'), 'Only Settlement sees what waits for its yes', 'Only Settlement sees its morning list')
 })
@@ -395,10 +395,10 @@ test('Pave runs since today, and knows no figures yet', async () => {
   has(await look('Leila Haddad', '/catalog/pavedroads/component/refunds-api', 'Runs now'), 'No figures yet')
   has(await look('Leila Haddad', `${refunds}/cost`, 'What costs how much'), 'Agents, this month No figures yet')
   has(await look('Leila Haddad', `${refunds}/objectives`, 'On call now'), 'goal 99.9% Waits for the first call', 'No goal in app.yaml yet.', 'On call now Chloe Dubois In development')
-  has(await look('Leila Haddad', `${refunds}/security`, 'Porthos says'), 'Ready Looked at 09:00 today.', 'Waits for the first look of Porthos')
+  has(await look('Leila Haddad', `${refunds}/security`, 'Our scanner says'), 'Ready Looked at 09:00 today.', 'Waits for the first look of the scanner')
   has(await look('Leila Haddad', `${refunds}/why`, 'Run records'), 'Asked before Pave', 'Run records none')
   has(await look('Leila Haddad', '/teams/checkout', 'The morning list'), 'v1.2.0 no figures yet', 'back on 20 September 2027, not on GitHub yet')
-  const link = async () => (await as('Marta Nowak')).run(`[...document.querySelectorAll('a')].find(a => a.innerText.trim() === 'Open the page for the yes')?.href`)
+  const link = async () => (await as('Marta Nowak')).run(`[...document.querySelectorAll('a')].find(a => a.innerText.trim() === 'Open the approval page')?.href`)
   await look('Marta Nowak', '/records/R-1090', 'What happened')
   assert.equal(await link(), `http://approve.pavedroads.localhost:${port}/requests/R-1090`)
   await look('Owen Price', '/records/R-1093', 'What happened')
@@ -463,7 +463,7 @@ test('Only Security reads what an alarm for Security is about', async () => {
 })
 
 test('The auditor sees what is open, but no logs', async () => {
-  has(await look('The auditor', `${payouts}/security`, 'Porthos says'), 'SEC-04')
+  has(await look('The auditor', `${payouts}/security`, 'Our scanner says'), 'SEC-04')
   assert.match(await look('The auditor', `${refunds}/logs`, 'Logs of refunds'), /who is on call$/)
 })
 

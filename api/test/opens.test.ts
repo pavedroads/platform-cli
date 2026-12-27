@@ -13,7 +13,7 @@ import { VERSIONS } from './company.ts'
 import { world } from './world.ts'
 
 const { resolve } = createRequire(import.meta.url), APPS = { 'merchant-app': 'checkout', payments: 'checkout', refunds: 'checkout', ledger: 'settlement', payouts: 'settlement' }
-const there = (path: string): string => readFileSync(resolve(`@pavedroads/specs/company/${path}`), 'utf8'), lines = listOf(there('company-org/repositories.yaml'))
+const there = (path: string): string => readFileSync(resolve(`@pavedroads/company-specs/company/${path}`), 'utf8'), lines = listOf(there('company-org/repositories.yaml'))
 /** app.yaml of the five apps, as it stands in the example company of `company-specs`. */
 const file = (app: string): string => there(`${lines.get(app)!.repository}/app.yaml`)
 const image = (app: string): string => `sha256:${(Object.keys(APPS).indexOf(app) + 1).toString().repeat(64)}`

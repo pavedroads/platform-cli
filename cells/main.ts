@@ -10,7 +10,7 @@ import { untar } from './tar.ts'
 import { writer } from './writer.ts'
 
 const ME = 'pave-cells', SPACE = 'pavedroads', FLUX = process.env.FLUX_NAMESPACE ?? 'flux-system'
-const SOURCES = [['GitRepository', 'deployments'], ['GitRepository', 'guardrails'], [process.env.TYPES_FROM ?? 'GitRepository', 'archetypes']]
+const SOURCES = [['GitRepository', 'platform-deployments'], ['GitRepository', 'security-guardrails'], [process.env.TYPES_FROM ?? 'GitRepository', 'platform-archetypes']]
 const EVERY = Number(process.env.EVERY_SECONDS ?? 5) * 1000, LAST_GOOD = `${ME}-last-good`
 
 type Source = { digest: string; files: Map<string, string> }
@@ -64,7 +64,7 @@ async function lookAtShared(): Promise<Shared | undefined> {
   let all: Shared | undefined
   await attempt('types and partners', async () => {
     try {
-      const fresh = { types: under('archetypes', 'types'), partners: under('guardrails', 'partners') }
+      const fresh = { types: under('platform-archetypes', 'types'), partners: under('security-guardrails', 'partners') }
       all = sharedIn(fresh)
       good = fresh
     } catch (error) {
@@ -172,7 +172,7 @@ async function round(): Promise<void> {
   await lookAtKeys()
   for (const [kind, name] of SOURCES) await attempt(name, () => look(kind, name))
   const all = await lookAtShared()
-  if (all && sources.has('deployments')) await places(all)
+  if (all && sources.has('platform-deployments')) await places(all)
   await tell()
 }
 
@@ -182,7 +182,7 @@ async function places(all: Shared): Promise<void> {
   const seen: Seen = { states: new Map(maps.map(map => [map.metadata.name, map])), doors: await list('openriti.dev/v1alpha1', 'EndpointReleaseBinding', SPACE) }
   // What runs comes before what is new, so that a newcomer can take no name away.
   const order = ['development', 'staging', 'production'], runs = (at?: string[] | null) => Number(!!seen.states.get(`pave-release-${at?.[1]}-${at?.[2]}`)?.data?.state)
-  const cells = under('deployments', 'apps').map(([path, text]) => ({ path, text, at: path.match(/^apps\/([a-z0-9-]+)\/([a-z]+)\.yaml$/) }))
+  const cells = under('platform-deployments', 'apps').map(([path, text]) => ({ path, text, at: path.match(/^apps\/([a-z0-9-]+)\/([a-z]+)\.yaml$/) }))
     .sort((a, b) => runs(b.at) - runs(a.at) || order.indexOf(a.at?.[2] ?? '') - order.indexOf(b.at?.[2] ?? ''))
   const names: Names = { plates: new Map(), hosts: new Map() }
   for (const wish of maps.map(wishIn)) for (const host of wish.hosts ?? []) if (!names.hosts.has(host)) names.hosts.set(host, wish.app!)

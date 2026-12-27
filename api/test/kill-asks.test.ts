@@ -18,7 +18,7 @@ async function scene(t: TestContext) {
   w.github.commit('platform-deployments', { 'apps/fees/production.yaml': cellText(cellOf({ app: readApp(FEES), environment: 'production', version: 'v1.0.0', image: `sha256:${'1'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.3.0'] })) })
   w.deploy(); w.kube.healthy('fees', 'production', 60)
   const life = await w.lives(), { records } = w.pave().pave, killed = afterEachChange(w, life, /pulls$|merge$|^PATCH pave-release|dispatches$/)     // how a commit is made is killed in the other files
-  /** What pave-approval, the release controller and the people do meanwhile. */
+  /** What the approval service, the release controller and the people do meanwhile. */
   const obey = () => {
     w.approve()
     const order = w.kube.order('fees', 'production')
@@ -28,7 +28,7 @@ async function scene(t: TestContext) {
   const goes = async (who: string, path: string, body: object, words: string[], yes?: { by: string; permit?: object }) => {
     const said = await ask(w, life, who, path, body), record: string = said.body.record
     assert.equal(said.status, 202, `${path}: ${JSON.stringify(said.body)}`)
-    if (yes) await ask(w, life, 'pave-approval', '/v1/approval/answers', { record, answer: 'yes', ...yes })
+    if (yes) await ask(w, life, 'approval', '/v1/approval/answers', { record, answer: 'yes', ...yes })
     await w.until(`${path} ends`, async () => (await records.row(record))!.state !== 'open', obey, 25)
     assert.deepEqual(await what(records, record), ['asked', ...words, 'done'], path)
     return record
@@ -59,7 +59,7 @@ test('Pause, resume, a secret, a move and the end of an app, killed after each c
 
   const sealed = randomBytes(90).toString('base64url'), said = await ask(w, life, 'ravi-shah', '/v1/secrets', { app: 'fees', component: 'api', name: 'BANK_KEY', environment: 'production', sealed }), { record } = said.body
   assert.equal(said.status, 202, JSON.stringify(said.body))
-  await ask(w, life, 'pave-approval', '/v1/approval/answers', { record, answer: 'yes', by: 'chloe-dubois', permit: { a: 'permit' } })
+  await ask(w, life, 'approval', '/v1/approval/answers', { record, answer: 'yes', by: 'chloe-dubois', permit: { a: 'permit' } })
   life.kill()
   const letters = async () => (await w.call(life, 'letterbox-production', 'GET', '/v1/letters').catch(() => undefined))?.body as any[] | undefined
   const [letter] = await w.until('the letter', async () => { const all = await letters(); return all?.length && all }, undefined, 25)

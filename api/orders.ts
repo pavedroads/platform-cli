@@ -71,7 +71,7 @@ export function orderSteps(pave: Pave): Record<string, Handler> {
       where r.app = ${app} and r.state = 'open' and s.input->>'environment' = ${environment} and (r.asked_at, r.record) < (${job.row.asked_at}, ${job.record}) limit 1`
     if (before) return { wait: 2, for: 'the line of the order before it' }
     const change: Change = {
-      repository: 'platform-deployments', title: `${what === 'pause' ? 'Pause' : 'Resume'} ${thing} in ${environment}`, waits: 'the check of pave-approval',
+      repository: 'platform-deployments', title: `${what === 'pause' ? 'Pause' : 'Resume'} ${thing} in ${environment}`, waits: 'the check of the approval service',
       text: [`${who} ${what === 'pause' ? 'stopped' : 'started'} ${thing} in ${environment}.`],
       files: async main => {
         const path = cellPath(app, environment), text = await main(path)

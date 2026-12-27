@@ -58,7 +58,7 @@ function RecordPage() {
 }
 
 function Story({ answer, now }: { answer: RunRecord; now: string }) {
-  const somebody = (s: Somebody) => [person(s.person), s.agent && `through ${title(s.agent)}`, s.note, s.at && moment(s.at, now)].filter(Boolean).join(', ')
+  const somebody = (s: Somebody) => [program(s.person) ?? person(s.person), s.agent && `through ${title(s.agent)}`, s.note, s.at && moment(s.at, now)].filter(Boolean).join(', ')
   const people = (list: Somebody[]) => list.length > 0 && list.map(s => <div key={s.person}>{somebody(s)}</div>)
   // Only while it waits for a yes. An app that waits for its first build has nobody to press anything.
   const yes = /\byes\b/.test(answer.waitsFor ?? '') ? answer.yes ?? (answer.page?.includes('/requests/') ? answer.page : undefined) : undefined
@@ -84,7 +84,7 @@ function Story({ answer, now }: { answer: RunRecord; now: string }) {
               {answer.usually && !silence(answer.waitsFor) && <Quiet>This usually takes {answer.usually}.</Quiet>}
             </Typography>
           )}
-          {yes && <Button color="primary" variant="outlined" size="small" href={yes} style={{ marginTop: 8 }}>Open the page for the yes</Button>}
+          {yes && <Button color="primary" variant="outlined" size="small" href={yes} style={{ marginTop: 8 }}>Open the approval page</Button>}
           {answer.address && <Typography><Link to={answer.address}>{answer.address}</Link></Typography>}
         </Card>
         <Card title="Who and why" wide={7}><Facts list={facts.filter(([, fact]) => fact)} /></Card>

@@ -1,5 +1,5 @@
 // Reads a cell file. What may stand in it says the contract in `company-specs`, with the same sentences as on a pull request.
-import { checkFile } from '@pavedroads/specs/check'
+import { checkFile } from '@pavedroads/company-specs/check'
 import { parse } from 'yaml'
 import type { Cell } from './cells.ts'
 

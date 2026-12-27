@@ -18,7 +18,7 @@ const files = (...cells: Cell[]) => Object.fromEntries(cells.map(cell => [at(cel
 
 async function start(t: TestContext, cells: Record<string, string>, partners: Record<string, string> = partner) {
   const kube = await kubernetes()
-  kube.fetched('archetypes', types); kube.fetched('guardrails', partners); kube.fetched('deployments', cells)
+  kube.fetched('platform-archetypes', types); kube.fetched('security-guardrails', partners); kube.fetched('platform-deployments', cells)
   kube.put({ apiVersion: 'v1', kind: 'ConfigMap', metadata: { name: 'pave-settings', namespace: 'pave' }, data: { 'clusters.jwks.json': JSON.stringify({ nonprod: { keys: [] }, production: { keys: [{ kid: 'a' }] } }) } })
   let said = ''
   const begin = () => {
@@ -56,14 +56,14 @@ test('One broken, one missing', async t => {
   await world.until('both run', () => world.binding('refunds') && world.binding('payouts'))
   const before = [world.binding('refunds'), world.binding('payouts')]
 
-  world.fetched('deployments', { [at(one)]: 'app: [refunds', [at(three)]: JSON.stringify(three) })
+  world.fetched('platform-deployments', { [at(one)]: 'app: [refunds', [at(three)]: JSON.stringify(three) })
   await world.until('ledger is written', () => world.map('pave-release-ledger-production'))
   await world.until('both troubles are told', () => world.troubles()[at(one)] && world.troubles()[at(two)])
   equal(world.troubles()[at(two)], 'the file is gone. The app runs on')
   equal(world.troubles()[at(three)], undefined)
   deepEqual([world.binding('refunds'), world.binding('payouts')], before)
 
-  world.fetched('deployments', { [at(one)]: JSON.stringify(one), [at(two)]: JSON.stringify(two), [at(three)]: JSON.stringify(three) })
+  world.fetched('platform-deployments', { [at(one)]: JSON.stringify(one), [at(two)]: JSON.stringify(two), [at(three)]: JSON.stringify(three) })
   await world.until('all is fine again', () => Object.keys(world.troubles()).length === 0)
 })
 
@@ -73,10 +73,10 @@ test('An empty answer from Git stops nothing', async t => {
   world.runs(cell)
   await world.until('it runs', () => world.binding('refunds'))
   const before = world.binding('refunds')
-  world.put({ apiVersion: 'source.toolkit.fluxcd.io/v1', kind: 'GitRepository', metadata: { name: 'deployments', namespace: 'flux-system' } })
+  world.put({ apiVersion: 'source.toolkit.fluxcd.io/v1', kind: 'GitRepository', metadata: { name: 'platform-deployments', namespace: 'flux-system' } })
   await new Promise(done => setTimeout(done, 300))
   deepEqual(world.troubles(), {})                                             // Flux has nothing any more: the last good files count
-  world.fetched('deployments', {})
+  world.fetched('platform-deployments', {})
   await world.until('the trouble is told', () => world.troubles()[at(cell)])
   deepEqual(world.binding('refunds'), before)
 })
@@ -101,15 +101,15 @@ test('One broken partner, or one empty type, stops nobody', async t => {
   world.runs(cell)
   await world.until('it runs', () => world.binding('refunds'))
   const copies = () => world.binding('refunds')?.spec.componentTypeEnvironmentConfigs.copies
-  const ask = (number: number) => { cell.components.api.copies = number; world.fetched('deployments', { [at(cell)]: JSON.stringify(cell) }) }
+  const ask = (number: number) => { cell.components.api.copies = number; world.fetched('platform-deployments', { [at(cell)]: JSON.stringify(cell) }) }
 
-  world.fetched('guardrails', { 'partners/card-processor.yaml': 'name: [card-processor' }); ask(3)
+  world.fetched('security-guardrails', { 'partners/card-processor.yaml': 'name: [card-processor' }); ask(3)
   await world.until('refunds goes on', () => copies() === 3)
   await world.until('the file is named', () => /card-processor\.yaml/.test(world.troubles()['types and partners'] ?? ''))
-  world.fetched('guardrails', partner); world.fetched('archetypes', { ...types, [Object.keys(types)[0]]: '' }); ask(4)
+  world.fetched('security-guardrails', partner); world.fetched('platform-archetypes', { ...types, [Object.keys(types)[0]]: '' }); ask(4)
   await world.until('refunds goes on', () => copies() === 4)
   await world.until('the type is named', () => world.troubles()['types and partners']?.includes(Object.keys(types)[0]))
-  world.fetched('archetypes', types)
+  world.fetched('platform-archetypes', types)
   await world.until('all is fine again', () => Object.keys(world.troubles()).length === 0)
 })
 
@@ -132,7 +132,7 @@ test('A newcomer takes no address away from an app that runs, and stops nothing 
   await world.until('it is written', () => world.map('pave-release-payouts-production'))
   world.runs(payouts)
   await world.until('its page is open', () => world.shares('payouts-desk-staff-production'))
-  world.fetched('deployments', files({ ...payouts, paused: 'R-1101' }, stranger))
+  world.fetched('platform-deployments', files({ ...payouts, paused: 'R-1101' }, stranger))
   await world.until('the newcomer is refused', () => world.troubles()[at(stranger)])
   await world.until('the pause is heard', () => copies(world, 'payouts') === 0)
   deepEqual(world.troubles(), { [at(stranger)]: 'the address "desk-payouts" belongs to the app payouts already. This app needs another name' })
@@ -148,7 +148,7 @@ test('An app that runs names an address of another one in its new file: no new v
   world.runs(other); world.runs(payouts)
   await world.until('both run', () => world.binding('payouts') && world.shares('desk-payouts-api-public-production'))
   const wish = world.map('pave-release-payouts-production')!.data.wish
-  world.fetched('deployments', files({ ...payouts, version: 'v1.2.0', components: { ...payouts.components, desk: page } }, other))
+  world.fetched('platform-deployments', files({ ...payouts, version: 'v1.2.0', components: { ...payouts.components, desk: page } }, other))
   await world.until('the trouble is told', () => world.troubles()[at(payouts)])
   equal(world.troubles()[at(payouts)], 'the address "desk-payouts" belongs to the app desk-payouts already. Rename desk. Until then the version that runs goes on, and no new one starts')
   world.runs(payouts, { paused: ['*'] })
@@ -162,7 +162,7 @@ test('It starts anew beside a spoiled partner file: the last good files count, a
   await world.until('it is written', () => world.map('pave-release-refunds-production'))
   world.runs(old, ten)
   await world.until('the new version has 10 of 100 calls', () => world.shares('refunds-api-production') === '90 and 10')
-  world.fetched('guardrails', { ...partner, 'partners/bank.yaml': 'name: [bank' })
+  world.fetched('security-guardrails', { ...partner, 'partners/bank.yaml': 'name: [bank' })
   await world.until('the file is named', () => world.troubles()['types and partners'])
   world.again()
   world.runs(old, { ...ten, step: 'back', share: 0 })
@@ -173,9 +173,9 @@ test('It starts anew beside a spoiled partner file: the last good files count, a
 test('Nothing could be read since the first start: the trouble says that every app waits', async t => {
   const cell = small('refunds'), world = await start(t, files(cell), { 'partners/bank.yaml': 'name: [bank' })
   await world.until('it is told', () => /^partners\/bank\.yaml: .* No app can start, pause or go back before this is mended/s.test(world.troubles()['types and partners'] ?? ''))
-  world.put({ apiVersion: 'source.toolkit.fluxcd.io/v1', kind: 'GitRepository', metadata: { name: 'deployments', namespace: 'flux-system' } })
+  world.put({ apiVersion: 'source.toolkit.fluxcd.io/v1', kind: 'GitRepository', metadata: { name: 'platform-deployments', namespace: 'flux-system' } })
   world.again()
-  await world.until('a missing repository is told too', () => world.troubles().deployments === 'Flux has not fetched it yet')
+  await world.until('a missing repository is told too', () => world.troubles()['platform-deployments'] === 'Flux has not fetched it yet')
 })
 
 test('It ends at once when Kubernetes or a person says so, and after the write that is under way', async t => {
@@ -183,7 +183,7 @@ test('It ends at once when Kubernetes or a person says so, and after the write t
     const cell = small('refunds'), world = await start(t, files(cell))
     await world.until('it works', () => world.map('pave-cells'))
     const held = world.hold()
-    world.fetched('deployments', files({ ...cell, version: 'v1.2.0' }))
+    world.fetched('platform-deployments', files({ ...cell, version: 'v1.2.0' }))
     await world.until('a write is under way', () => held.waiting() > 0)
     const end = world.end(signal)
     await new Promise(done => setTimeout(done, 200))

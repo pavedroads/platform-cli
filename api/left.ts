@@ -1,5 +1,5 @@
 // What stays behind: a pull request of Pave whose record has ended, and one whose check stays red. Nobody has to find them by hand.
-import { isRobot } from '@pavedroads/specs/words'
+import { isRobot } from '@pavedroads/company-specs/words'
 import { alarm } from './clock.ts'
 import { close } from './changes.ts'
 import type { Pave } from './pave.ts'
@@ -10,7 +10,7 @@ export async function lookForLeft(pave: Pave): Promise<void> {
   for (const repository of OURS) {
     const open = (await pave.github.with(repository, { contents: 'write', pull_requests: 'write' }).news('/pulls?state=open&per_page=100')).data ?? []
     for (const pull of open) {
-      const record = isRobot(pull.user, 'pave') ? /^pave\/([A-Z]+-\d+)$/.exec(pull.head?.ref ?? '')?.[1] : undefined, row = record && await pave.records.row(record)
+      const record = isRobot(pull.user, 'platform') ? /^pave\/([A-Z]+-\d+)$/.exec(pull.head?.ref ?? '')?.[1] : undefined, row = record && await pave.records.row(record)
       if (row && row.state !== 'open') await close(pave.github, row.record, repository, `${row.record} has ended, and nothing waits for this any more`)
     }
   }

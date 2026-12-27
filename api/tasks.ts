@@ -1,7 +1,7 @@
 // The tasks of our agents. A task may do little, and Pave asks at every step: the card, the switch, and the three limits. Nothing here believes what a task says about itself.
 // Its program runs elsewhere and only calls. Its pass is the one of its pod, and the pod has the name of the task: r-1042 for the record R-1042.
-import { levelOf, mayChange, mayStep, milliseconds, models, pauseOf, pounds, asPounds } from '@pavedroads/agents'
-import { callFor, wrongWithAsk } from '@pavedroads/specs/api'
+import { levelOf, mayChange, mayStep, milliseconds, models, pauseOf, pounds, asPounds } from '@pavedroads/platform-agents'
+import { callFor, wrongWithAsk } from '@pavedroads/company-specs/api'
 import { agentsOf, standingOf, stateOf } from './agents.ts'
 import { bringUp, checksOf, fileOf, filesOf, handOver, notesOf, sentenceOf, start, tell, type Change } from './hand-over.ts'
 import { No, limit, notThere, notYou, ours, wrong } from './no.ts'

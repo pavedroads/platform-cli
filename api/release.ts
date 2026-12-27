@@ -7,9 +7,9 @@ import { cellOf, cellText, differences } from './cell.ts'
 import { costOf } from './costs.ts'
 import { Refused } from './github.ts'
 import { agreed, halted, request, toGoLive } from './halt.ts'
-import { askPorthos, lastReady, lasts, late, readyOf, versions, type Draft } from './image.ts'
+import { askScanner, lastReady, lasts, late, readyOf, versions, type Draft } from './image.ts'
 import { healthyFor } from './maps.ts'
-import { PAGE, findingsOf, inWords, notSigned, ruleOf, saidOf } from './porthos.ts'
+import { PAGE, findingsOf, inWords, notSigned, ruleOf, saidOf } from './scanner.ts'
 import { limit, No } from './no.ts'
 import { nobodyCalls, reached } from './reach.ts'
 import { cellPath, isPractice, type Pave } from './pave.ts'
@@ -20,7 +20,7 @@ import { tellBack, tellFew, tellSteps, tookBack } from './tell.ts'
 
 export type Candidate = { image: string; version: string; commit: string; build: string; draft: Draft; next: Cell; live?: Cell; changes: string[]; money: string; ready?: string; again: boolean; people: string[]; read: Named[]; early: string[] }
 
-/** Somebody has to read and agree, so the yes of Porthos has to last a while longer. */
+/** Somebody has to read and agree, so the yes of the scanner has to last a while longer. */
 const HOURS = 4
 
 /** Can what runs in staging go to production now? Says what is missing, before anything is asked. */
@@ -45,15 +45,15 @@ export async function candidate(pave: Pave, org: Org, app: string, plan = false)
   if ((await pave.guardrails(true)).blocked.has(image)) throw no(`The image of ${staging.version} is blocked. Security says why`, '/rules/sec-01/', { ask: 'security' })
 
   const [made] = await pave.records.sql<{ record: string; input: any; looked: Date | null }[]>`
-    select r.record, s.input, (select max(e.at) from entries e where e.record = r.record and e.what = 'asked-porthos') as looked from records r join steps s using (record) where r.ask = 'image' and r.app = ${app} and s.name = 'proofs' and s.input->>'image' = ${image} order by r.asked_at desc limit 1`
+    select r.record, s.input, (select max(e.at) from entries e where e.record = r.record and e.what = 'asked-scanner') as looked from records r join steps s using (record) where r.ask = 'image' and r.app = ${app} and s.name = 'proofs' and s.input->>'image' = ${image} order by r.asked_at desc limit 1`
   if (!made) throw no(`Pave did not bring ${staging.version} to staging, so it does not know its build. Run the build again`)
   const last = await lastReady(pave, app, image), ready = last && lasts(last.until) ? last : undefined, said = ready ? undefined : await saidOf(pave, app, image), silent = (said?.answer === 'not-looked' && !notSigned(said)) || (made.looked !== null && Date.now() - made.looked.getTime() > 30 * 60_000)
   if (said?.answer === 'holds') {
     const all = (await findingsOf(pave, app, image)).filter(one => one.holds.includes(image)), [first] = all
-    if (!first) throw no(`Porthos holds ${staging.version} up. Security can read why`, '/no/nobody-looked-at-it/', { ask: 'security' })
-    throw no(`${ruleOf(first.kind)}: ${inWords(first)}${all.length > 1 ? `, and ${all.length - 1} more` : ''}. Porthos holds ${staging.version} up`, PAGE[first.kind], { rule: ruleOf(first.kind), ...(first.lastDay ? { limit: `Its last day was ${first.lastDay}` } : {}), ...(first.fix ? { fix: `Take ${first.package} ${first.fix}, then merge` } : {}), ask: 'security' })
+    if (!first) throw no(`The scanner holds ${staging.version} up. Security can read why`, '/no/nobody-looked-at-it/', { ask: 'security' })
+    throw no(`${ruleOf(first.kind)}: ${inWords(first)}${all.length > 1 ? `, and ${all.length - 1} more` : ''}. The scanner holds ${staging.version} up`, PAGE[first.kind], { rule: ruleOf(first.kind), ...(first.lastDay ? { limit: `Its last day was ${first.lastDay}` } : {}), ...(first.fix ? { fix: `Take ${first.package} ${first.fix}, then merge` } : {}), ask: 'security' })
   }
-  if (!last && !silent) notYet(`Porthos has not said ready for ${staging.version}`, '/no/nobody-looked-at-it/', { fix: 'Wait for its look, about 5 minutes', ask: 'security' })
+  if (!last && !silent) notYet(`The scanner has not said ready for ${staging.version}`, '/no/nobody-looked-at-it/', { fix: 'Wait for its look, about 5 minutes', ask: 'security' })
 
   await doors(pave, app, staging, no)
   if (!draft) throw no(`No draft names the image of ${staging.version}. Run the build of main again`)
@@ -111,17 +111,17 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     if (draft.record !== job.record) await write(job, draft, `${bare(draft.body)}\nRun record: ${job.record}`)
     return true
   }
-  /** A yes of Porthos counts for 48 hours. When it ends before somebody can agree, Porthos looks once more, and the release goes on by itself. */
+  /** A yes of the scanner counts for 48 hours. When it ends before somebody can agree, the scanner looks once more, and the release goes on by itself. */
   const lookOnceMore: Handler = async job => {
-    const app = job.row.app!, { image, again, ready } = job.input, { asked, sent } = job.kept ?? {}, wait = { wait: 15, for: 'Porthos, which looks once more. Its last yes is too old' }
+    const app = job.row.app!, { image, again, ready } = job.input, { asked, sent } = job.kept ?? {}, wait = { wait: 15, for: 'the scanner, which looks once more. Its last yes is too old' }
     if (!again) return { done: { until: ready } }
     const no = await halted(pave, job.record)
     if (no) throw no
     const yes = await readyOf(pave, app, image), said = asked && await saidOf(pave, app, image, asked - 60_000)
     if (yes && lasts(yes.until, HOURS)) return { done: { until: yes.until } }
-    if (said?.answer === 'holds') throw new End('refused', 'Porthos looked once more, and holds this version up. The page of the app says why')
-    if (!asked) { job.say('pave', 'asked-porthos', {}); return { ...wait, wait: 0, keep: { asked: Date.now() } } }
-    if (!sent || (notSigned(said || undefined) && Date.now() - sent > 5 * 60_000)) { await askPorthos(pave, job); return { ...wait, keep: { asked, sent: Date.now() } } }
+    if (said?.answer === 'holds') throw new End('refused', 'The scanner looked once more, and holds this version up. The page of the app says why')
+    if (!asked) { job.say('pave', 'asked-scanner', {}); return { ...wait, wait: 0, keep: { asked: Date.now() } } }
+    if (!sent || (notSigned(said || undefined) && Date.now() - sent > 5 * 60_000)) { await askScanner(pave, job); return { ...wait, keep: { asked, sent: Date.now() } } }
     return (said?.answer === 'not-looked' && !notSigned(said)) || Date.now() - asked > 30 * 60_000 ? { done: { until: yes?.until } } : { ...wait, keep: job.kept }
   }
   const freeze: Handler = async job => { if (!await hold(job)) throw new End('refused', newer); return { done: {} } }
@@ -136,14 +136,14 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
       repository: 'platform-deployments', title: title(job), waits: job.input.waits,
       text: [
         `${full(org, job.row.person)} asks to give ${app} ${version} to every customer.`, '', ...(job.input.changes as string[]).map(line => `- ${line}`), `- ${job.input.money}`,
-        ...(job.input.people.length ? [`- written by ${list(job.input.people)}`] : []), ...(job.results['look-once-more']?.until ? [] : ['- Porthos did not answer, so two people have to agree, one of them from Security']), '', `Image ${image}, from commit ${commit}.`,
+        ...(job.input.people.length ? [`- written by ${list(job.input.people)}`] : []), ...(job.results['look-once-more']?.until ? [] : ['- the scanner did not answer, so two people have to agree, one of them from Security']), '', `Image ${image}, from commit ${commit}.`,
       ],
       files: async main => {
         const text = await main(path), before = text === undefined ? undefined : parse(text)
         return { [path]: before?.image === image ? text! : cellText(cellOf({ app: file, environment: 'production', version, image, record: job.record, versions: types, before })) }
       },
       message: async () => {
-        // pave-approval sets the check first and says who agreed right after. The merge waits a moment for the name.
+        // The approval service sets the check first and says who agreed right after. The merge waits a moment for the name.
         let yes = await agreed(pave, job.record)
         for (let tries = 0; !yes && tries < 20 && !isPractice(app); tries++) { await new Promise(done => setTimeout(done, 500 * pave.steps.pace)); yes = await agreed(pave, job.record) }
         return `Asked by ${full(org, job.row.person)}. ${yes ? `Read and approved by ${full(org, yes.who)}${yes.data.note ? ` (${yes.data.note})` : ''}. ` : ''}Image ${image}. Run record ${job.record}.`
@@ -153,11 +153,11 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     // A build may have written to the draft in the same second as we did. So the second and the third look make sure that it is still held.
     const looks = (job.kept?.looks ?? 0) + 1
     if ((looks === 2 || looks === 3) && !await hold(job)) { await close(pave.github, job.record, 'platform-deployments'); throw new End('refused', newer) }
-    // Nobody agreed within these 48 hours: Porthos looks again, so that a late yes still counts.
+    // Nobody agreed within these 48 hours: the scanner looks again, so that a late yes still counts.
     let end = job.kept?.end ?? job.results['look-once-more']?.until
     if (end && !lasts(end)) {
       const yes = await readyOf(pave, app, image)
-      if (!yes) { job.say('pave', 'asked-porthos', {}); await askPorthos(pave, job) }
+      if (!yes) { job.say('pave', 'asked-scanner', {}); await askScanner(pave, job) }
       end = yes?.until ?? new Date(Date.now() + 30 * 60_000).toISOString()
     }
     return { ...turn, keep: { ...turn.keep, looks, end } }
@@ -231,7 +231,7 @@ const bare = (body: string): string => body.replace(/\n*^Run record: .*$/gm, '')
 export async function goBack(pave: Pave, app: string, to: { version: string; image: string }, why: string[]): Promise<Change> {
   const path = cellPath(app, 'production'), old = await cellWith(pave, path, to.image)
   return {
-    repository: 'platform-deployments', title: `Go back to ${app} ${to.version} in production`, text: [...why, '', `Image ${to.image}.`], waits: 'the check of pave-approval',
+    repository: 'platform-deployments', title: `Go back to ${app} ${to.version} in production`, text: [...why, '', `Image ${to.image}.`], waits: 'the check of the approval service',
     files: async main => {
       const text = await main(path)
       if (text === undefined || !old) throw new End('failed', `There is no cell file of ${to.version} to go back to`)
@@ -263,5 +263,5 @@ async function cellWith(pave: Pave, path: string, image: string): Promise<Cell |
 
 /** What the person reads after `pave release promote`. */
 export const planOf = (org: Org, app: string, team: string, person: string, one: Candidate): string[] => [
-  `${app} ${one.version} to every customer`, ...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : []), ...(one.again ? ['Porthos looks once more first, because its last yes is too old. That takes about 5 minutes'] : one.ready || one.early.length ? [] : ['Porthos did not answer: two people have to agree, one from Security']), `needs ${toGoLive(org, team, person)}`, ...one.early.map(line => `not yet: ${line}`),
+  `${app} ${one.version} to every customer`, ...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : []), ...(one.again ? ['The scanner looks once more first, because its last yes is too old. That takes about 5 minutes'] : one.ready || one.early.length ? [] : ['The scanner did not answer: two people have to agree, one from Security']), `needs ${toGoLive(org, team, person)}`, ...one.early.map(line => `not yet: ${line}`),
 ]
