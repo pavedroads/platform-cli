@@ -16,7 +16,7 @@ test('The page of images names each app and team on java-25, who looks after it 
   const image = `ghcr.io/pavedroads/payments@sha256:${'a'.repeat(64)}`, cell = cellOf({ app: readApp(file), environment: 'staging', version: 'v1.0.0', image, record: 'R-1', versions: { api: '3.1.0', database: '1.6.2' } })
   w.github.commit('platform-deployments', { 'apps/payments/staging.yaml': cellText(cell) })
   const finding = { kind: 'flaw', what: null, id: 'CVE-2026-9538', package: 'openssl', serious: true, attacked: false, fix: null, lastDay: '2027-01-08', holds: [], images: { [`images/java-25@${'c'.repeat(12)}`]: { version: null, holds: false, exception: null } } }
-  w.github.issue('security-scanning-results', { title: 'A flaw', labels: ['finding'], by: 'pavedroads-porthos[bot]', body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify(finding)}\n\`\`\`` })
+  w.github.issue('security-scanning-results', { title: 'A flaw', labels: ['finding'], by: 'pavedroads-security-scanning[bot]', body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify(finding)}\n\`\`\`` })
   const program = await w.start(), get = async (who: string) => { const { status, body } = await w.call(program, who, 'GET', '/v1/images'); assert.equal(status, 200, JSON.stringify(body)); return body }
 
   const { images, turnedDown, wish } = await get('leila-haddad')

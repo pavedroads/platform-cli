@@ -1,7 +1,7 @@
 // Pave brings out the versions of our own tools too: somebody of the team asks, our shared build signs, Pave compares all of it by itself, one approver agrees, and exactly that draft becomes the version.
 // Nobody can try a tool on ten of a hundred calls first, because others install it. So the yes comes last here: it is for these bytes, and nothing is built after it.
 import { createHash } from 'node:crypto'
-import { buildHome, tools } from '@pavedroads/specs/words'
+import { buildHome, isRobot, tools } from '@pavedroads/specs/words'
 import { parse } from 'yaml'
 import { alarm } from './clock.ts'
 import { Refused, Silent } from './github.ts'
@@ -18,7 +18,7 @@ import { others, usersOf, type Thing } from './tool-users.ts'
 
 type Wanted = { version: string; commit: string; draft: number; since: string; changes: string[] }          // what each step gets
 export type Made = { images: Thing[]; files: Thing[] }
-const PAVE = 'pavedroads-pave[bot]', MINUTE = 60_000, LARGEST = 100 * 1024 * 1024          // bytes of one file
+const MINUTE = 60_000, LARGEST = 100 * 1024 * 1024          // bytes of one file
 const STEPS = ['hold-draft', 'signed-build', 'compare', 'looked-at', 'yes-to-version', 'looked-at-again', 'bring-out', 'tell-users']
 
 export const isTool = (name: string): boolean => (tools as readonly string[]).includes(name)
@@ -149,7 +149,7 @@ export function toolSteps(pave: Pave): Record<string, Handler> {
   /** Our shared build signs exactly this commit. It is started once, also when Pave dies in the same second. */
   const build: Handler = async job => {
     const tool = job.row.app!, { version, commit } = job.input as Wanted, { had, sent, looks = 0 } = job.kept ?? {}, waits = `our shared build, which signs ${version}`, actions = pave.github.with(tool, { actions: 'read' })
-    const all = (((await actions.get('/actions/workflows/ci.yml/runs?event=repository_dispatch&per_page=30'))?.workflow_runs ?? []) as any[]).filter(run => run.event === 'repository_dispatch' && run.actor?.login === PAVE)
+    const all = (((await actions.get('/actions/workflows/ci.yml/runs?event=repository_dispatch&per_page=30'))?.workflow_runs ?? []) as any[]).filter(run => run.event === 'repository_dispatch' && isRobot(run.actor, 'pave'))
     if (!had) { begins.add(job.record); return { wait: 0, for: waits, keep: { had: all.map(run => run.id) } } }                // written down before it is started
     const runs = all.filter(run => !had.includes(run.id)), goesOn = all.some(run => run.status !== 'completed'), said = (await pave.records.entries(job.record)).find(entry => entry.what === 'signed')
     if (said && !goesOn) return { done: { build: said.data.build, run: said.data.run, images: said.data.images, files: said.data.files } }

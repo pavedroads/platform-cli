@@ -1,5 +1,6 @@
 // The morning list of a team: open alarms, messages put aside, findings with their last day, updates that wait, and what merged by itself since the morning before.
 // It is worked out when somebody opens the page, so it is there at nine, it is never done twice, and what is settled is gone from it.
+import { isRobot } from '@pavedroads/specs/words'
 import { alarmsOf } from './alarms.ts'
 import { dueBetween } from './clock.ts'
 import { isMissing } from './github.ts'
@@ -8,7 +9,7 @@ import type { Pave } from './pave.ts'
 import { findingsFor, findingsOf, inWords, type Open } from './porthos.ts'
 
 export type Line = { kind: 'alarm' | 'put-aside' | 'update' | 'finding' | 'merged'; what: string; app?: string; link?: string }
-const NINE = '0 9 * * 1-5', DAYS = 5 * 24 * 3600_000, BOT = 'dependabot[bot]'
+const NINE = '0 9 * * 1-5', DAYS = 5 * 24 * 3600_000
 
 /** Nine in the morning on the working day before this one. */
 export function morningBefore(now: number): number {
@@ -25,7 +26,7 @@ export async function morningOf(pave: Pave, team: string, apps: string[]): Promi
   try {
     const linesOf = async (app: string): Promise<Line[]> => {
       const github = pave.github.with(app, { pull_requests: 'read' }), [does, alarms, findings, open, closed] = await Promise.all([doesOf(pave, app, 'production'), alarmsOf(pave, app, team), findingsOf(pave, app), github.news('/pulls?state=open&per_page=50'), github.news('/pulls?state=closed&sort=updated&direction=desc&per_page=30')])
-      const updates = (list: any[] | undefined): any[] => (list ?? []).filter(pull => pull.user?.login === BOT)
+      const updates = (list: any[] | undefined): any[] => (list ?? []).filter(pull => isRobot(pull.user, 'dependabot'))
       return [
         ...alarms.filter(one => !one.over).map(one => ({ kind: 'alarm' as const, what: `${one.incident}: ${one.what}`, app, link: one.page })),
         ...[...does?.aside ?? []].filter(([, n]) => n > 0).map(([topic, n]) => ({ kind: 'put-aside' as const, what: `${n} ${n === 1 ? 'message' : 'messages'} of ${topic} failed five times in the last 7 days`, app })),

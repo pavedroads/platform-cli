@@ -44,6 +44,17 @@ Pave SHALL take an image for an app only when the shared build made it from `mai
 - **WHEN** refunds has moved to `product-api-refunds`, and somebody makes a new repository called `refunds` and builds an image there
 - **THEN** that image never runs as refunds, although its record says `refunds`
 
+### Requirement: An account counts by its number
+Pave SHALL know every account on GitHub by the number that GitHub gave it, never by its name. The numbers of our robots come from `company-specs` (`robots`), and those of people from `accounts.yaml` in `company-org`. An account whose number is not there SHALL count as a stranger, whatever it is called.
+
+#### Scenario: An App of ours gets a better name
+- **WHEN** the App that opens our alarms has a new name since an hour, and opens the next one
+- **THEN** Pave writes it down and asks whoever is on call, as before
+
+#### Scenario: Somebody takes the old name
+- **WHEN** a stranger's account has the name that our App had before, and opens an issue that looks like an alarm
+- **THEN** Pave does nothing with it
+
 ### Requirement: One token for one repository, for one hour
 Pave SHALL work as the App `pave`, with a token for one repository, the rights of that one call, and one hour at most. When GitHub leads a change on to the new name of a repository, the change is sent there again, whole, and never to another host. The App's key stays in a key service of its own, which signs for Pave and never gives it out.
 

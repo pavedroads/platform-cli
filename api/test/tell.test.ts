@@ -91,8 +91,10 @@ test('Sofia asks and also says yes: the team reads who else has looked, and the 
 
 test('Two of us each read what the other wrote, and Owen read both: a record never names one person as writer and as reader', async t => {
   const s = await scene(t, 'refunds', 'checkout', 'yuki-tanaka', 'a-real-account wrote it, a-second-account read it, Owen read the line that opens api to partner/card-processor (reply).', w => {
-    w.github.commit('company-org', { 'accounts.yaml': `${w.github.file('company-org', 'accounts.yaml')}a-second-account: 22345678\n` })
-    merged(w, 'refunds', { 'notes.md': 'More about it' }, 'Say more', 'a-second-account wrote it, a-real-account read it, Owen read the line that opens api to partner/card-processor (reply).', 'a-second-account')
+    w.github.commit('company-org', { 'accounts.yaml': `${w.github.file('company-org', 'accounts.yaml')}a-second-account: 22345678\na-third-account: 32345678\n` })
+    // The second account has another name on GitHub since then, and somebody else has the old name of the third.
+    merged(w, 'refunds', { 'notes.md': 'More about it' }, 'Say more', 'a-second-account wrote it, a-real-account read it, Owen read the line that opens api to partner/card-processor (reply).', 'a-new-name#22345678')
+    merged(w, 'refunds', { 'notes.md': 'From outside' }, 'Mend a word', 'Somebody from outside wrote it. Owen read it.', 'a-third-account#4711')
   }), { wrote, read } = (await s.program.pave.records.read(await s.ask('leila-haddad')))!
   assert.deepEqual([wrote, read], [[{ person: 'a-real-account' }, { person: 'a-second-account' }], [{ person: 'owen-price' }]])
 })

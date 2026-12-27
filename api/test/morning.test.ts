@@ -1,38 +1,46 @@
 // Alarms with their number, what is new in a version, and the morning list.
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
+import { robots } from '@pavedroads/specs/words'
 import { cellOf, cellText, readApp } from '../cell.ts'
 import { changesOf, names, whoDid } from '../changed.ts'
 import { APPROVAL } from '../changes.ts'
 import { morningBefore, yesFrom } from '../morning.ts'
 import { appFile, world, type World } from './world.ts'
 
-const OUTSIDE = 'pavedroads-pave-approval[bot]', PORTHOS = 'pavedroads-porthos[bot]', image = (letter: string) => `ghcr.io/pavedroads/refunds@sha256:${letter.repeat(64)}`
+const OUTSIDE = 'pavedroads-pave-approval[bot]', PORTHOS = 'pavedroads-security-scanning[bot]', image = (letter: string) => `ghcr.io/pavedroads/refunds@sha256:${letter.repeat(64)}`
 async function scene(t: TestContext) {
   const w = await world(t)
   w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\nplatform-clusters: platform\n`, 'accounts.yaml': 'a-real-account: 12345678\nowen-price: 23456789\n' })
   w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }); w.github.addRepo('product-api-payments', {}); w.github.addRepo('product-api-payouts', {}); w.github.addRepo('platform-clusters', {}); if (!w.github.repos.has('security-scanning-results')) w.github.addRepo('security-scanning-results', {})
   const get = async (program: { port: number }, path: string, who = 'yuki-tanaka') => { const { status, body } = await w.call(program, who, 'GET', path); assert.equal(status, 200, JSON.stringify(body)); return body }
-  const rings = (repository: string, what: string) => w.github.issue(repository, { title: `Alarm: ${what}`, labels: ['alarm'], by: OUTSIDE, body: `${what}.\n\nOn call: Chloe Dubois.\n\n<!-- pave-outside no-copy-ready production refunds -->` })
+  const rings = (repository: string, what: string, by = OUTSIDE) => w.github.issue(repository, { title: `Alarm: ${what}`, labels: ['alarm'], by, body: `${what}.\n\nOn call: Chloe Dubois.\n\n<!-- pave-outside no-copy-ready production refunds -->` })
   return { w, get, rings }
 }
 
 test("An alarm's issue that was opened while Pave was off gets its number and its record once it is back, and never a second one", async t => {
   const { w, get, rings } = await scene(t), issue = rings('product-api-refunds', 'refunds-api: no copy is ready')
-  rings('platform-clusters', 'No figures arrive from production: nobody answers there')
-  w.github.issue('product-api-refunds', { title: 'Alarm: free money', labels: ['alarm'], by: 'a-stranger' })
+  rings('platform-clusters', 'No figures arrive from production: nobody answers there', `another-name[bot]#${robots['pave-approval']}`)
+  for (const by of ['a-stranger', `${OUTSIDE}#4711`, 'pavedroads-pave[bot]#4712']) w.github.issue('product-api-refunds', { title: 'Alarm: free money', labels: ['alarm'], by, body: 'Run record: INC-1' })
   const first = await w.start(), numbered = () => /^Run record: (INC-\d+)$/m.exec(issue.body)?.[1]
   const number = await w.until('the issue has its number', numbered)
   assert.match(issue.body, /Run record: INC-\d+\n\n<!-- pave-outside no-copy-ready production refunds -->$/, 'the last line belongs to the program outside')
   const { alarms } = await get(first, '/v1/apps/refunds/objectives')
-  assert.deepEqual(alarms.map((one: any) => [one.what, one.incident, one.over]), [['refunds-api: no copy is ready', number, undefined]], 'an issue of a stranger rings nowhere')
+  assert.deepEqual(alarms.map((one: any) => [one.what, one.incident, one.over]), [['refunds-api: no copy is ready', number, undefined]], 'an issue of a stranger rings nowhere, whatever name the stranger has')
   assert.deepEqual([(await get(first, `/v1/records/${number}`)).app, (await get(first, `/v1/records/${number}`)).says], ['refunds', 'Alarm: refunds-api: no copy is ready'])
   await first.stop()
   const again = await w.start()
   issue.state = 'closed'; issue.closed = new Date().toISOString()
   await w.until('its record ends', async () => (await get(again, `/v1/records/${number}`)).state === 'done')
   assert.equal((await get(again, '/v1/apps/refunds/objectives')).alarms[0].over, issue.closed)
-  assert.equal((await again.pave.records.sql`select 1 from records where ask = 'alarm'`).length, 2)
+  assert.equal((await again.pave.records.sql`select 1 from records where ask = 'alarm'`).length, 2, 'both of ours, also the one that came after our App had got another name')
+})
+
+test('An alarm that Pave opened itself stands in the list with the number it came with, also when the App has another name', async t => {
+  const { w, get } = await scene(t)
+  w.github.issue('product-api-refunds', { title: 'Alarm: a check on a change of Pave is red', labels: ['alarm'], by: `another-name[bot]#${robots.pave}`, body: 'Somebody has to look.\n\nRun record: INC-77' })
+  const { alarms } = await get(await w.start(), '/v1/apps/refunds/objectives')
+  assert.deepEqual(alarms.map((one: any) => [one.what, one.incident]), [['a check on a change of Pave is red', 'INC-77']])
 })
 
 test("Marta's morning: what rings, what has a last day, which update waits and which merged by itself, and only that team sees it", async t => {
@@ -40,6 +48,7 @@ test("Marta's morning: what rings, what has a last day, which update waits and w
   const finding = { kind: 'flaw', what: null, id: 'CVE-2026-1234', package: 'openssl', serious: true, attacked: false, fix: '3.5.2', lastDay: '2027-01-08', holds: [], images: { [`refunds@${'a'.repeat(12)}`]: { version: 'v1.0.0', holds: false, exception: null } } }
   for (const one of [finding, { ...finding, id: 'CVE-2026-9', package: 'glibc', fix: null, lastDay: null }]) w.github.issue('security-scanning-results', { title: 'A flaw', labels: ['finding'], by: PORTHOS, body: `A flaw\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify(one)}\n\`\`\`` })      // the second has no fix yet, so no last day
   for (const [head, title] of [['one', 'Bump postgres from 3.4.10 to 3.4.11'], ['two', 'Bump jose from 6.3.0 to 6.3.1']] as const) { w.github.commit('product-api-refunds', { [head]: 'x' }, title, { branch: head, by: 'dependabot[bot]' }); w.github.open('product-api-refunds', { title, head, by: 'dependabot[bot]' }) }
+  w.github.commit('product-api-refunds', { three: 'x' }, 'Bump something', { branch: 'three' }); w.github.open('product-api-refunds', { title: 'Bump something from 1.0.0 to 6.6.6', head: 'three', by: 'dependabot[bot]#4711' })      // only the name is Dependabot's
   const merged = w.github.repo('product-api-refunds').pulls[1]!
   Object.assign(merged, { state: 'closed', merged: w.github.main('product-api-refunds').sha, updated: new Date().toISOString() })
   const { morning } = await get(program, '/v1/teams/checkout')
@@ -68,7 +77,8 @@ test("Tom's and Amara's morning: what is open in our own images and programs, on
   for (const [image, attacked] of [['quay.io/keycloak/keycloak', false], ['quay.io/cilium/cilium', true], ['docker.io/library/registry', false]] as const) finds(w, `others ${image}`, 'others', { [`${image}:1.2.3`]: {} }, { what: image, serious: true, attacked, team: 'platform' })
   finds(w, 'blind others', 'blind', { 'ghcr.io/somebody/else:7': {}, 'ghcr.io/somebody/more:7': {} }, { team: 'platform' })
   const proof = finds(w, 'proof refunds', 'proof', { refunds: { holds: true } }), key = finds(w, 'key code/platform-clusters github-token 1a2b', 'key', {}, { what: 'github-token', at: 'old/notes.md:7 in commit 1a2b3c' }), app = finds(w, 'key code/product-api-refunds aws-key 3c4d', 'key', {}, { what: 'aws-key' })
-  finds(w, 'CVE-2026-6 openssl', 'flaw', { portal: '2027-01-03', 'pave-approval': '2027-01-03' }, flaw('CVE-2026-6')).by = 'a-stranger'      // only Porthos can say what it found
+  for (const by of ['a-stranger', `${PORTHOS}#4711`]) finds(w, 'CVE-2026-6 openssl', 'flaw', { portal: '2027-01-03', 'pave-approval': '2027-01-03' }, flaw('CVE-2026-6')).by = by      // only Porthos can say what it found
+  both.by = `another-name[bot]#${robots['security-scanning']}`      // and it is still Porthos when its App has another name
   const base = finds(w, 'blocked base node-26', 'blocked', { 'images/node-26': { holds: true } }, { what: 'base' }), moved = finds(w, 'moved pave 111111111111', 'moved', { pave: {} }, { what: 'sha256:22' }), blind = finds(w, 'blind code', 'blind', { 'code/platform-clusters': {}, 'code/ledger': {} })
 
   const link = ({ number }: { number: number }) => `https://github.com/pavedroads/security-scanning-results/issues/${number}`, lines = async (team: string, who: string) => (await list(team, who)).list.map((one: any) => [one.app, one.what, one.link])
@@ -158,4 +168,13 @@ test('A first version: the starter code comes from no person, and the last chang
   const news = await changesOf(program.pave, await program.pave.org(), 'refunds', undefined, w.github.main('product-api-refunds').sha)
   assert.deepEqual(news.slice(0, 2).map(one => [one.what, one.wrote]), [['Give a customer their money back', 'a-real-account'], ['The starter code', undefined]])
   assert.equal(names(news, 'wrote'), 'a-real-account', 'and neither Pave nor the App that made the repository')
+
+  // Only Pave writes starter code, and only a robot of ours makes the first commit. Whoever has a new name on GitHub is still the same person.
+  const wrote = async (message: string, by: string) => { w.github.commit('product-api-refunds', { by: `${message} ${by}` }, message, { by }); const [{ what, wrote } = {}] = await changesOf(program.pave, await program.pave.org(), 'refunds', undefined, w.github.main('product-api-refunds').sha); return [what, wrote] }
+  for (const [message, by, what, who] of [
+    ['Start refunds', `a-new-name[bot]#${robots.pave}`, 'The starter code', undefined], ['Start refunds', 'pavedroads-pave[bot]#4711', 'Start refunds', 'Pave'], ['Start refunds', 'dependabot[bot]', 'Start refunds', 'Dependabot'],
+    ['Initial commit', 'pavedroads-org-admin[bot]#4712', 'Initial commit', 'Org Admin'], ['Say more', 'a-new-name#23456789', 'Say more', 'owen-price'],
+  ] as const) assert.deepEqual(await wrote(message, by), [what, who], by)
+  const now = w.github.main('product-api-refunds').sha
+  for (const robot of ['org-admin', 'pave'] as const) { w.github.commit('product-api-refunds', { robot }, 'Initial commit', { by: `a-new-name[bot]#${robots[robot]}` }); assert.deepEqual(await changesOf(program.pave, await program.pave.org(), 'refunds', now, w.github.main('product-api-refunds').sha), [], robot) }
 })

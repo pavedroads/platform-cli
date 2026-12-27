@@ -152,9 +152,11 @@ test('A request whose record has ended does not stay open for ever, and one of a
   w.build('refunds')
   const { pave } = await w.start(), deployments = w.github.repo('platform-deployments'), left = await w.until('the request', () => deployments.pulls[0])
   w.github.commit('platform-deployments', { 'README.md': 'by a person' }, 'By hand', { branch: 'pave/R-1001-by-hand' })
+  w.github.commit('security-guardrails', { 'README.md': 'not by Pave' }, 'By hand', { branch: 'pave/R-1001' }); const other = w.github.open('security-guardrails', { title: 'Only the name is that of Pave', head: 'pave/R-1001', by: 'pavedroads-pave[bot]#4711' })
   await pave.records.end('R-1001', 'failed', 'pave', { text: 'cut off' })
   await w.until('it is closed', () => left.state === 'closed')
   assert.match(left.body, /Closed: R-1001 has ended, and nothing waits for this any more\.$/)
+  assert.equal(other.state, 'open', 'this one is not from Pave')
   assert.equal(deployments.refs.has('heads/pave/R-1001-by-hand'), true)
 })
 

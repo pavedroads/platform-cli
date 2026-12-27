@@ -1,9 +1,9 @@
 // What Porthos wrote down in `security-scanning-results` beside its signed yes: a no, a look that was not possible, and what is open in an app.
+import { isRobot } from '@pavedroads/specs/words'
 import { isApp, namesOf, ownName } from './apps.ts'
 import type { Pave } from './pave.ts'
 import { list } from './rights.ts'
 
-const PORTHOS = 'pavedroads-porthos[bot]'
 export type Said = { image: string; answer: 'ready' | 'holds' | 'not-looked'; why: string | null; looked: string }
 type Kind = 'flaw' | 'key' | 'base' | 'blocked' | 'proof' | 'moved'
 export type Finding = {
@@ -28,8 +28,8 @@ export const inWords = (one: Finding): string => ({
 function block(text: string): any {
   try { return JSON.parse(/```json\n([\s\S]*)\n```/.exec(text.split('<!-- for programs -->').at(-1)!)![1]!) } catch { return undefined }
 }
-/** Issues that only the App of Porthos can have written. */
-const written = (all: any[]): any[] => all.filter(one => one.user?.login === PORTHOS && !one.pull_request)
+/** Issues that only Porthos can have written. */
+const written = (all: any[]): any[] => all.filter(one => isRobot(one.user, 'security-scanning') && !one.pull_request)
 const results = (pave: Pave) => pave.github.with('security-scanning-results', { issues: 'read' })
 
 /** An image has the name under which it lies at GitHub, and that is the name its repository had when it was built. So one app can stand there under more than one. */

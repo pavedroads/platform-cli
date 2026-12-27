@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { StandInGitHub, standInKeyService } from '../../test/github.ts'
 import { GitHub, Silent, keyService } from '../github.ts'
 import { Ours } from '../ours.ts'
-import { approversOf, called, list, orgOf, pounds, somebody, worksFor } from '../rights.ts'
+import { approversOf, called, list, orgOf, personBehind, pounds, somebody, worksFor } from '../rights.ts'
 import { GUEST_UNTIL, ORG } from './company.ts'
 
 test('Somebody leaves a team, and what stands on a branch counts for nothing', async t => {
@@ -22,6 +22,14 @@ test('Somebody leaves a team, and what stands on a branch counts for nothing', a
   world.mood = 'off'
   assert.equal(await leila(), undefined, 'GitHub is silent: what we read last still counts')
   await assert.rejects(ours.main('company-org', true), Silent)
+})
+
+test('An account is known by its number: under a new name it is the same person, and whoever has its old name is nobody', () => {
+  const org = orgOf({ commit: '', files: new Map(Object.entries({ ...ORG, 'accounts.yaml': 'a-real-account: 12345678\nAnother: {number: 22345678, person: A-Real-Account}\nno-number: soon\n' })) })
+  for (const [account, person] of [
+    [{ login: 'a-real-account', id: 12345678 }, 'a-real-account'], [{ login: 'a-new-name', id: 12345678 }, 'a-real-account'], [{ login: 'another', id: 22345678 }, 'a-real-account'],
+    [{ login: 'a-real-account', id: 4711 }, undefined], [{ login: 'a-real-account' }, undefined], [{ login: 'no-number', id: Number.NaN }, undefined], [{ login: 'a-real-account', id: '12345678' as unknown as number }, undefined], [null, undefined], [undefined, undefined],
+  ] as const) assert.equal(personBehind(org, account), person, JSON.stringify(account))
 })
 
 test('Whoever asks right after a change gets what stands there now, also while an older question is still on its way', async t => {
