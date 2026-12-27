@@ -1,6 +1,9 @@
 // Pave brings out the versions of our own tools too: somebody of the team asks, our shared build signs, Pave compares all of it by itself, one approver agrees, and exactly that draft becomes the version.
 // Nobody can try a tool on ten of a hundred calls first, because others install it. So the yes comes last here: it is for these bytes, and nothing is built after it.
 import { createHash } from 'node:crypto'
+import { mkdtemp, open, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { buildHome, isRobot, tools } from '@pavedroads/company-specs/words'
 import { parse } from 'yaml'
 import { alarm } from './clock.ts'
@@ -18,7 +21,7 @@ import { others, usersOf, type Thing } from './tool-users.ts'
 
 type Wanted = { version: string; commit: string; draft: number; since: string; changes: string[] }          // what each step gets
 export type Made = { images: Thing[]; files: Thing[] }
-const MINUTE = 60_000, LARGEST = 100 * 1024 * 1024          // bytes of one file
+const MINUTE = 60_000, LARGEST = 200 * 1024 * 1024          // bytes of one file. The place on our disk has to be larger: `tmp` in platform-clusters/programs/pave-api.yaml
 const STEPS = ['hold-draft', 'signed-build', 'compare', 'looked-at', 'yes-to-version', 'looked-at-again', 'bring-out', 'tell-users']
 
 export const isTool = (name: string): boolean => (tools as readonly string[]).includes(name)
@@ -73,15 +76,15 @@ const no = (message: string, data: object = {}) => new End('refused', message, d
 const same = (a: Thing[], b: Thing[]): boolean => JSON.stringify([...a].sort(byName)) === JSON.stringify([...b].sort(byName)), byName = (a: Thing, b: Thing) => (a.name < b.name ? -1 : 1)
 const names = (all: { name: string }[]): string => all.map(one => one.name).sort().join(', ') || 'nothing'
 
-/** One file of a draft, as it stands there now. GitHub sends us on to its store, which gets no token of ours. */
-async function fileOf(pave: Pave, tool: string, id: number): Promise<Buffer> {
+/** Writes one file of a draft to our disk, as it stands there now, and says its digest. The command for Windows has a hundred megabytes, so nothing here holds a whole file. GitHub sends us on to its store, which gets no token of ours. */
+async function fileOf(pave: Pave, tool: string, id: number, to: string): Promise<string> {
   const { github } = pave, token = await github.token(tool, { contents: 'write' }), { url, owner } = github.settings
-  const answer = await github.send('GET', `${url}/repos/${owner}/${tool}/releases/assets/${id}`, { accept: 'application/octet-stream', authorization: `Bearer ${token}` })
+  const answer = await github.send('GET', `${url}/repos/${owner}/${tool}/releases/assets/${id}`, { accept: 'application/octet-stream', authorization: `Bearer ${token}` }, undefined, { rest: 5 * MINUTE })
   if (!answer.ok) throw answer.status === 404 ? no('A file went away from the draft while Pave looked at it') : new Silent(`GitHub answers ${answer.status} for a file of ${tool}`)
-  const pieces: Uint8Array[] = []
+  const digest = createHash('sha256'), file = await open(to, 'wx', 0o600)
   let size = 0
-  try { for await (const piece of answer.body ?? []) { if ((size += piece.length) > LARGEST) throw no('A file at the draft is larger than 100 MB'); pieces.push(piece) } } catch (error) { throw error instanceof End ? error : new Silent('GitHub stopped in the middle of a file') }
-  return Buffer.concat(pieces)
+  try { for await (const piece of answer.body ?? []) { if ((size += piece.length) > LARGEST) throw no('A file at the draft is larger than 200 MB'); digest.update(piece); await file.appendFile(piece) } } catch (error: any) { throw error instanceof End || error.syscall === 'write' ? error : new Silent('GitHub stopped in the middle of a file') } finally { await file.close() }
+  return `sha256:${digest.digest('hex')}`
 }
 
 /**
@@ -110,12 +113,16 @@ export async function whatStands(pave: Pave, tool: string, record: string, { ver
     const beside = await registry(() => besideImage(pave.registry, `pavedroads/${name}`, digest))
     for (const type of [BUILD_RECORD, PARTS_LIST]) await signed(name, () => pave.proofs(beside.image, beside.bundles, { type, ...by }))
   }
-  for (const { id, name } of assets) {
-    const bytes = await fileOf(pave, tool, id), digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`
-    const kept = (await pave.github.with(tool, { attestations: 'read' }).get(`/attestations/${digest}?per_page=100`))?.attestations ?? []
-    await signed(name, () => pave.proofs({ digest, bytes }, kept.map((one: any) => one.bundle).filter(Boolean), { type: BUILD_RECORD, ...by }))
-    files.push({ name, digest })
-  }
+  const folder = await mkdtemp(join(tmpdir(), 'draft-'))
+  try {
+    for (const { id, name } of assets) {
+      const file = join(folder, String(id)), digest = await fileOf(pave, tool, id, file)
+      const kept = (await pave.github.with(tool, { attestations: 'read' }).get(`/attestations/${digest}?per_page=100`))?.attestations ?? []
+      await signed(name, () => pave.proofs({ digest, file }, kept.map((one: any) => one.bundle).filter(Boolean), { type: BUILD_RECORD, ...by }))
+      files.push({ name, digest })
+      await rm(file)          // one at a time: there is room for the largest one, and not for all
+    }
+  } finally { await rm(folder, { recursive: true, force: true }) }
   if (!same(images, said.images) || !same(files, said.files)) throw no(`What stands at the draft ${version} is not what the build signed`)
   return { images, files }
 }
@@ -124,7 +131,8 @@ export async function whatStands(pave: Pave, tool: string, record: string, { ver
 const begins = new Set<string>()
 
 export function toolSteps(pave: Pave): Record<string, Handler> {
-  const repo = (job: Job) => pave.github.with(job.row.app!, { contents: 'write' }), draftOf = async (job: Job) => (await versions(pave, job.row.app!)).find(one => one.id === job.input.draft)
+  /** `workflows`: when main has other workflow files by the time of the yes, GitHub wants this right for the tag. */
+  const repo = (job: Job) => pave.github.with(job.row.app!, { contents: 'write', workflows: 'write' }), draftOf = async (job: Job) => (await versions(pave, job.row.app!)).find(one => one.id === job.input.draft)
   /** GitHub forgets the number of a draft that is changed without it, so everything is sent each time. */
   const write = (job: Job, body: string, more: object = { draft: true }) => repo(job).patch(`/releases/${job.input.draft}`, { tag_name: job.input.version, name: job.input.version, target_commitish: job.input.commit, body, ...more })
   /** An ask that ends without a version lets its draft go, so that the next build can use it. */

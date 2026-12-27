@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { readCompany } from '@pavedroads/company-specs'
+import { handbook } from '@pavedroads/company-specs/words'
 import { parse } from 'yaml'
 import { older } from '../../api/test/company.ts'
 import { compared } from '../do/check.ts'
@@ -69,6 +70,7 @@ test('The Dockerfile stands on something that is no base of ours: the bases are 
   mkdirSync(folder)
   assert.equal(on('node-26').exit, 0, on('node-26').lines.join('\n'))
   assert.deepEqual([on('postgres-18').exit, on('postgres-18').lines[0]], [3, 'Dockerfile line 1: postgres-18 is not one of our bases.'])
+  assert.match(JSON.stringify(on('postgres-18').body), new RegExp(`"page":"${handbook}/rules/sec-10/"`), 'a script gets the page that opens today, like a person')
 })
 
 test('A Dockerfile of a team of its own, below the type custom: the no comes here, and not only in the pull request', t => {

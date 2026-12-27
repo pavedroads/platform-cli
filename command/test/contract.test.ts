@@ -14,7 +14,7 @@ const who = (typed: string) => /payouts/.test(typed) ? 'chloe-dubois' : /^agent/
 /** What the examples leave out, because at a terminal the command asks for it. */
 const more: Record<string, string> = {
   'app create': '--purpose "Tells people what is for lunch" --tier low --data internal', 'app move': '--reason "They work on it already"', 'app retire': '--reason "Nobody calls it"', 'release rollback': '--reason INC-209',
-  'team create': '--purpose "Looks after our merchants"', 'team retire': '--reason "Its work goes to Checkout"', 'access request': '--reason "INC-209, stuck refunds"',
+  'team create': '--purpose "Looks after our merchants"', 'access request': '--reason "INC-209, stuck refunds"',
 }
 /** These are not about Pave, or the example company has no such app or team. */
 const instead: Record<string, string> = { 'app create refunds --type api': 'app create lunch --type api', 'app move reports --team checkout': 'app move refunds --team settlement', 'app retire fees': 'app retire refunds', 'team create merchants --buddy checkout': 'team create loans --buddy checkout' }

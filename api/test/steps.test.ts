@@ -47,6 +47,18 @@ test('somebody is silent: again after 5 s, 30 s, 2 min and 5 min, and then the r
   assert.equal((await s.row())!.state, 'open')
 })
 
+test('a mistake of ours ends an ask after a whole day, and not sooner: until then somebody can mend it', async t => {
+  let mended = false
+  const line: Handler = async () => { if (mended) return { done: {} }; throw new Error('nobody thought of this') }, [one, two] = [await scene(t, { line }), await scene(t, { line })], begun = Date.now()
+  t.mock.timers.enable({ apis: ['Date'], now: begun })
+  const after = async (s: typeof one, minutes: number) => { t.mock.timers.setTime(begun + minutes * 60_000); await s.steps.go(s.record, true); return (await s.row())!.state }
+  for (const minutes of [0, 2, 10, 60, 23 * 60]) assert.deepEqual([await after(one, minutes), await after(two, minutes)], ['open', 'open'], `after ${minutes} minutes`)
+  assert.equal(await after(one, 24 * 60 + 1), 'failed')
+  assert.match((await one.records.entries(one.record)).at(-1)!.data.text, /^Something of ours does not work\. It is not you$/, 'and whoever asked hears whose fault it was')
+  mended = true
+  assert.equal(await after(two, 24 * 60 + 1), 'done')
+})
+
 // On 25 December 2026 GitHub took no questions for seven minutes, and after it a partner that had waited since 04:10 "waited since 06:39".
 test('a silence only interrupts a wait: it goes on from its first minute, and a new wait begins with its own', async t => {
   let turn: () => any = () => ({ wait: 5, for: 'the approval page' })

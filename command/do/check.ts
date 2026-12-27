@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { checkFile, checkRepository, companyOnMain, kindOfPlace, Unreadable } from '@pavedroads/company-specs'
+import { pageOf } from '@pavedroads/company-specs/words'
 import { listOf, ownName } from '../../api/apps.ts'
 import { pageAt } from '../address.ts'
 import { fileHere, readApp, type App } from '../app-file.ts'
@@ -58,5 +59,5 @@ function theDockerfile(folder: string, custom: boolean, main: Record<string, str
   const file = join(folder, 'Dockerfile')
   if (!existsSync(file)) return []
   const bases = Object.entries(main ?? {}).filter(([path, text]) => /^platform-images\/[^/]+\.yaml$/.test(path) && /^use:\s*base\s*$/m.test(text)).map(([path]) => path.slice(path.indexOf('/') + 1, -5))
-  return checkDockerfile(readFileSync(file, 'utf8'), bases).map(({ line, message, hint }) => ({ file: 'Dockerfile', line, message: [message, hint, custom && 'The type custom, with a Dockerfile of your own, is not built yet.'].filter(Boolean).join(' '), page: 'https://pavedroads.dev/rules/sec-10/' }))
+  return checkDockerfile(readFileSync(file, 'utf8'), bases).map(({ line, message, hint }) => ({ file: 'Dockerfile', line, message: [message, hint, custom && 'The type custom, with a Dockerfile of your own, is not built yet.'].filter(Boolean).join(' '), page: pageOf.rule('sec-10') }))
 }

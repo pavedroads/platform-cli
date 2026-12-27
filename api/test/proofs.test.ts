@@ -1,6 +1,8 @@
 // The record in test/record is a real one: GitHub signed it for a public test image of the project Kyverno. So the real command decides here, and nothing is played.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { BUNDLE, EMPTY, MANIFEST, sha256 } from '../registry.ts'
 import { BUILD_RECORD, CannotLook, NoProof, PARTS_LIST, besideImage, proofChecker, workflow } from '../proofs.ts'
@@ -44,6 +46,17 @@ test('another image, or a statement somebody changed, does not count, and a bad 
   changed.dsseEnvelope.payload = Buffer.from(JSON.stringify({ ...statement, predicate: {} })).toString('base64')
   await assert.rejects(check(image, [changed], right), NoProof)
   assert.equal((await check(image, [changed, bundle, { nonsense: true }], right)).signer, signer)
+})
+
+test('a file on our disk counts like a document that we hold, and only under its own digest', async t => {
+  const folder = mkdtempSync(join(tmpdir(), 'signed-')), file = join(folder, 'one'), other = join(folder, 'other'), more = Buffer.concat([bytes, Buffer.from(' ')])
+  t.after(() => rmSync(folder, { recursive: true }))
+  writeFileSync(file, bytes); writeFileSync(other, more)
+  assert.equal((await check({ file, digest: image.digest }, [bundle], right)).signer, signer)
+  assert.deepEqual(readFileSync(file), bytes, 'whoever laid it there takes it away')
+  await assert.rejects(check({ file: other, digest: sha256(more) }, [bundle], right), NoProof, 'nobody signed this one')
+  await assert.rejects(check({ file: other, digest: image.digest }, [bundle], right), NoProof, 'the digest of one, and the bytes of another')
+  await assert.rejects(check({ file, digest: sha256(more) }, [bundle], right), /signed for another file/, 'the command says yes to the file, and we were asked about another digest')
 })
 
 test('when we can\'t look, that is our trouble and not a no', async () => {

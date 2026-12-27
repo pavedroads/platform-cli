@@ -1,5 +1,7 @@
 // The versions of our own tools: who asks, what Pave compares by itself, and what comes out after the yes.
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { robots } from '@pavedroads/company-specs/words'
 import type { Program } from '../program.ts'
@@ -52,8 +54,8 @@ test('Mateo asks for the next version of platform-workflows: signed, compared, a
   const todo = (await w.call(program, 'tom-fischer', 'GET', '/v1/waiting')).body.waits
   assert.deepEqual(todo.map((one: any) => [one.record, one.what]), [[record, 'Mateo Ruiz asks to bring out platform-workflows v1.0.1']])
 
-  // Something moves after the question: Owen merges a change, and a thief points the draft to a branch.
-  it.merge('One more')
+  // Something moves after the question: Owen merges a change, also of the workflow files, and a thief points the draft to a branch.
+  it.merge('One more', { '.github/workflows/ci.yml': 'uses: the next version of our shared build' })
   it.draft('v1.0.1').target_commitish = 'main'
   await says(w, program, record, 'yes')
   await ends(record)
@@ -95,6 +97,19 @@ test('A version of a tool that misses one signature is refused', async t => {
   await refused('a file that tool.yaml does not name', { leaves: draft => { draft.assets!.push({ id: 1, name: 'more.sh', data: Buffer.from('x') }) } }, /^The draft v1\.0\.1 has other files than tool\.yaml: more\.sh, platform-clusters\.tgz, not platform-clusters\.tgz$/)
   await refused('an image that nobody put at the draft', { leaves: draft => { draft.body = draft.body.replace(/^Image: .*outward.*\n/m, '') } }, /^The draft v1\.0\.1 has other images than tool\.yaml: letterbox, not letterbox, outward$/)
   await refused('the build says something else than what stands there', { says: request => ({ ...request, images: request.images.map((one: any) => ({ ...one, digest: sum('else') })) }) }, /^What stands at the draft v1\.0\.1 is not what the build signed$/)
+})
+
+test('Pave looks at the files of a draft on its disk, one after the other: it has no room to hold them, and none stays behind', async t => {
+  const { program, toTheYes } = await begun(t, 'platform-cli', { files: ['pave-linux-x64.gz', 'pave-windows-x64.exe'] }), real = program.pave.proofs, looked: string[] = []
+  Object.assign(program.pave, { proofs: async (...[signed, ...rest]: Parameters<typeof real>) => {
+    assert.ok('file' in signed && !('bytes' in signed), 'nobody hands over the whole file')
+    assert.deepEqual([sum(readFileSync(signed.file)), readdirSync(dirname(signed.file)).length], [signed.digest, 1], 'exactly what stands at the draft, and nothing beside it')
+    looked.push(signed.file)
+    return real(signed, ...rest)
+  } })
+  const { record } = await toTheYes(), said = (await program.pave.records.entries(record)).find(one => one.what === 'compared')!
+  assert.deepEqual([said.data.files.map((one: any) => one.name), looked.length], [['pave-linux-x64.gz', 'pave-windows-x64.exe'], 2])
+  assert.deepEqual(looked.filter(file => existsSync(dirname(file))), [], 'its place on the disk is small, and the next draft wants it')
 })
 
 test('One more merge: Elin merges before the build starts, so nothing is built and nobody is asked', async t => {
@@ -218,6 +233,8 @@ test('Who may ask, and when: the first version is made by hand, one at a time, o
   assert.equal((await ask('platform-workflows', 'leila-haddad')).status, 403)
   const one = await ask('platform-workflows'), two = await ask('platform-workflows', 'tom-fischer')
   assert.deepEqual([one.status, two.status, two.body.message], [202, 409, `${one.body.record} is on its way already. The next version waits for it.`])
+  // Whoever asked is led to the approval page too. It takes the yes of the only real person, also for their own ask, and tells everybody else that somebody has to agree.
+  for (const who of ['mateo-ruiz', 'tom-fischer']) assert.equal((await w.call(program, who, 'POST', `/v1/records/${one.body.record}/yes`, {})).body.page, `http://approve.pavedroads.localhost:7080/requests/${one.body.record}`, who)
 
   // A person brings the same version out by hand while the ask is open. It is taken as it is.
   await w.until('it waits for a yes', async () => (await asks(w, program)).length === 1, () => it.turn())

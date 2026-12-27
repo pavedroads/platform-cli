@@ -315,8 +315,8 @@ async function yes(call: Call): Promise<Answer> {
   const row = await call.pave.records.row(call.params[0]!)
   if (!row) throw notThere(`There is no record ${call.params[0]}`)
   if (row.state !== 'open') throw new No(409, `${row.record} has ended: ${row.state}`, '/no/already-under-way/')
-  // A release takes the yes of whoever asked, when they are an approver: somebody else has read each change by then. Everything else needs a second person.
-  if (row.person === call.who.name && !(row.ask === 'release' && approversOf(call.org, row.team ?? '').includes(call.who.name))) throw notYou('You asked for this. Somebody else has to agree')
+  // A release takes the yes of whoever asked, when they are an approver: somebody else has read each change by then. A version of a tool takes it from the only real person, and the approval page knows whether they are that. Everything else needs a second person.
+  if (row.person === call.who.name && row.ask !== 'version' && !(row.ask === 'release' && approversOf(call.org, row.team ?? '').includes(call.who.name))) throw notYou('You asked for this. Somebody else has to agree')
   // What an agent wrote is read on the approval page, like any other change. An agent goes on when a second person types the same command: that page knows nothing about it.
   if (row.ask === 'agent-task') return { body: { page: await pageOfTask(call.pave, row, await call.pave.records.entries(row.record)) } }
   return { body: { page: row.ask.startsWith('agent-') ? call.pave.page(row.record) : call.pave.approvalPage(row.record) } }
