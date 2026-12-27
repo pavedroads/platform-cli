@@ -13,7 +13,7 @@ import { PAGE, findingsOf, inWords, notSigned, ruleOf, saidOf } from './porthos.
 import { limit, No } from './no.ts'
 import { nobodyCalls, reached } from './reach.ts'
 import { cellPath, isPractice, type Pave } from './pave.ts'
-import { called, full, list, short, type Org } from './rights.ts'
+import { called, full, list, personBehind, short, type Org } from './rights.ts'
 import { told } from './stands.ts'
 import { End, type Handler, type Job } from './steps.ts'
 import { tellBack, tellFew, tellSteps, tookBack } from './tell.ts'
@@ -90,8 +90,8 @@ async function hands(pave: Pave, org: Org, app: string, live: Cell | undefined, 
   // A no of GitHub to this question holds no release up: then nobody is named.
   const read = live && !old ? [] : readersOf(org, await changesOf(pave, org, app, old, commit).catch(error => { if (error instanceof Refused) return []; throw error }))
   if (!old) return { people: [], read }
-  const said = await pave.github.with(app, { contents: 'read' }).get(`/compare/${old}...${commit}`), logins: string[] = (said?.commits ?? []).map((one: any) => String(one.author?.login ?? '').toLowerCase())
-  const people = [...new Set(logins.map(login => org.accounts.get(login)).filter(person => person !== undefined))]
+  const said = await pave.github.with(app, { contents: 'read' }).get(`/compare/${old}...${commit}`), wrote: (string | undefined)[] = (said?.commits ?? []).map((one: any) => personBehind(org, one.author))
+  const people = [...new Set(wrote.filter(person => person !== undefined))]
   // Two of us may each have read what the other wrote. A record never names one person as both, so there each of them stands as a writer.
   return { people, read: read.filter(one => !people.includes(org.accounts.get(one.person) ?? one.person)) }
 }

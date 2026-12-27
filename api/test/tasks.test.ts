@@ -75,9 +75,11 @@ test('Each event wakes it once, and only where a team lets it work', async t => 
   assert.equal((await pave.records.row(first!))!.app, APP, 'a card with a stand-in counts nowhere but in practice')
   const row = (await pave.records.entries(first!))[0]!
   assert.deepEqual([row.who, row.data.event.kind], ['pave', 'red-dependabot'])
-  // Somebody writes the same title as Dependabot, and nobody is woken by it.
-  w.github.commit(REPO, { 'package.json': '{}' }, 'x', { branch: 'mine' })
-  w.github.open(REPO, { title: 'Bump other from 1.0.0 to 2.0.0', head: 'mine' }); w.github.check(REPO, w.github.repo(REPO).refs.get('heads/mine')!, 'app / check', 'failure')
+  // Somebody writes the same title as Dependabot, or has its name now, and nobody is woken by it.
+  for (const [branch, name, by] of [['mine', 'other', 'a-real-account'], ['theirs', 'more', `${DEPENDABOT}#4711`]] as const) {
+    w.github.commit(REPO, { 'package.json': '{}' }, 'x', { branch, by })
+    w.github.open(REPO, { title: `Bump ${name} from 1.0.0 to 2.0.0`, head: branch, by }); w.github.check(REPO, w.github.repo(REPO).refs.get(`heads/${branch}`)!, 'app / check', 'failure')
+  }
   assert.deepEqual(await wakeAgents(pave), [first])
 })
 
@@ -92,7 +94,7 @@ test('A minute in which nothing happened: a red request that is known already co
 test('A flaw with a fix that Porthos found makes one task, unless Dependabot moves it already', async t => {
   const { w, dependabot } = await scene(t), { pave } = w.pave()
   w.github.commit(REPO, { 'package-lock.json': JSON.stringify({ packages: { '': { dependencies: { 'quick-pay': '4.0.0' } }, 'node_modules/quick-pay': { version: '4.0.0' }, 'node_modules/below': { version: '1.0.0' } } }) })
-  const finding = (id: string, name: string, fix: string | null) => w.github.issue('security-scanning-results', { title: id, by: 'pavedroads-porthos[bot]', labels: ['finding'], body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify({ kind: 'flaw', id, package: name, fix, holds: [], images: { [`${APP}@123456789012`]: { version: 'v1.0.0', holds: false } } })}\n\`\`\`` })
+  const finding = (id: string, name: string, fix: string | null) => w.github.issue('security-scanning-results', { title: id, by: 'pavedroads-security-scanning[bot]', labels: ['finding'], body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify({ kind: 'flaw', id, package: name, fix, holds: [], images: { [`${APP}@123456789012`]: { version: 'v1.0.0', holds: false } } })}\n\`\`\`` })
   finding('CVE-2026-1', 'quick-pay', '4.0.1'); finding('CVE-2026-2', 'below', null); finding('CVE-2026-3', 'openssl', '3.5.6')
   const made = await wakeAgents(pave), work = (await pave.records.entries(made[0]!))[0]!.data
   assert.equal(made.length, 1)

@@ -14,14 +14,14 @@
     "build": "node build.ts && node portal/build.ts"
   },
   "dependencies": {
-    "@pavedroads/agents": "github:pavedroads/platform-agents#861a259c2cd231b025fed0d7b620b6f8de36393e",
-    "@pavedroads/specs": "github:pavedroads/company-specs#ac4efaad971c5b893991ed9f4c3df21a74cc54de",
+    "@pavedroads/agents": "github:pavedroads/platform-agents#fe2808caf4b66808c0e7951f47e86c051dc8a37e",
+    "@pavedroads/specs": "github:pavedroads/company-specs#eaaea974fee87a25f9cafee6c762ce853b3c1d3d",
     "jose": "6.3.1",
     "postgres": "3.4.11",
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@pavedroads/archetypes": "github:pavedroads/platform-archetypes#267f5edbf3fe779f44231f1f4e14d574f6c21b35",
+    "@pavedroads/archetypes": "github:pavedroads/platform-archetypes#b76048df957bc9c4f69de888d41e5115cc93f223",
     "@types/node": "26.6.12",
     "typescript": "7.1.2"
   }

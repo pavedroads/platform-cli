@@ -1,12 +1,13 @@
 // A test copy of a pull request, with an address of its own. It starts when the checks are green, follows each commit, and goes at the merge or after seven days.
 // What runs is a ConfigMap for the cell maker. Once a minute it is compared with what is open on GitHub, so a copy also goes when Pave was down at the merge.
+import { isRobot } from '@pavedroads/specs/words'
 import type { Cell } from '../cells/cells.ts'
 import { cellOf, type AppFile } from './cell.ts'
 import { signedBuild } from './image.ts'
 import { runsHere, type Preview, type Stand } from './maps.ts'
 import type { Take } from './news.ts'
 import type { Pave } from './pave.ts'
-import { list, type Org } from './rights.ts'
+import { list, personBehind, type Org } from './rights.ts'
 import { day } from './server.ts'
 import { End, type Handler, type Job } from './steps.ts'
 
@@ -35,7 +36,7 @@ export function heldBy(cells: Cell[], stands: Stand[] = []): number {
 
 /** Our own people, and the two of ours that open pull requests themselves. A stranger has only a copy of the repository, and its runs may ask for nothing. */
 const ours = (org: Org, pull: any): boolean =>
-  pull?.head?.repo?.id !== undefined && pull.head.repo.id === pull.base?.repo?.id && (org.accounts.has(String(pull.user?.login).toLowerCase()) || ['pavedroads-pave[bot]', 'dependabot[bot]'].includes(pull.user?.login))
+  pull?.head?.repo?.id !== undefined && pull.head.repo.id === pull.base?.repo?.id && (personBehind(org, pull.user) !== undefined || isRobot(pull.user, 'pave', 'dependabot'))
 const pullOf = async (pave: Pave, app: string, number: number): Promise<any> => (await pave.github.with(app, { pull_requests: 'write', issues: 'write' }).news(`/pulls/${number}`)).data
 
 export const takePreview = (pave: Pave): Take => async (asked, from) => {
@@ -55,7 +56,7 @@ function tell(pave: Pave, app: string, number: number, text: string, first = tru
   const key = `${pave.github.settings.url} ${app} ${number}`, body = `${text}\n\n${MARK}`
   const turn = (turns.get(key) ?? Promise.resolve()).catch(() => {}).then(async () => {
     if (told.get(key) === body) return
-    const repo = pave.github.with(app, { pull_requests: 'write', issues: 'write' }), had = (await repo.all(`/issues/${number}/comments?per_page=100`)).find(one => one.user?.login === 'pavedroads-pave[bot]' && one.body?.includes(MARK))
+    const repo = pave.github.with(app, { pull_requests: 'write', issues: 'write' }), had = (await repo.all(`/issues/${number}/comments?per_page=100`)).find(one => isRobot(one.user, 'pave') && one.body?.includes(MARK))
     if (!had && !first) return
     if (!had) await repo.post(`/issues/${number}/comments`, { body })
     else if (had.body !== body) await repo.patch(`/issues/comments/${had.id}`, { body })

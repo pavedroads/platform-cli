@@ -12,6 +12,7 @@ export type Org = {
   first?: string; second?: string                                     // on call, and the second call
   owners: Set<string>
   accounts: Map<string, string>                                       // a real account and the person behind it. A second account leads to the first
+  numbers: Map<number, string>                                        // the same by the number that GitHub gave the account. Its name there can change, and can go to somebody else
 }
 
 const ROLES = ['engineer', 'approver', 'product', 'platform', 'security']
@@ -35,16 +36,20 @@ export function orgOf(tree: Tree, now = new Date(Date.now())): Org {
     const { members = {}, ...team } = read(path)
     teams.set(name, { ...team, name, budget: pounds(team.budget), invented: team.invented === true, members: Object.fromEntries(Object.entries<any>(members).map(([who, line]) => [who, typeof line === 'string' ? { role: line } : line])) } as Team)
   }
+  const accounts = Object.entries<any>(read('accounts.yaml')).map(([login, line]) => ({ login: login.toLowerCase(), number: Number(line?.number ?? line), person: String(line?.person ?? login).toLowerCase() }))
   const today = day(now), week = Object.entries<any>(read('rota.yaml')).filter(([from]) => day(from) <= today).sort(([a], [b]) => (a < b ? 1 : -1))[0]?.[1]
   return {
     commit, teams, people: whatOrgSays(files, text => parse(text), now).people,
     owned: ownedIn(tree),
     guests: new Map(Object.entries<any>(read('guests.yaml')).map(([name, line]) => [name, { until: day(line?.until) }])),
     first: typeof week === 'object' ? week?.first : week, second: week?.second,
-    accounts: new Map(Object.entries<any>(read('accounts.yaml')).map(([login, line]) => [login.toLowerCase(), String(line?.person ?? login).toLowerCase()])),
+    accounts: new Map(accounts.map(one => [one.login, one.person])), numbers: new Map(accounts.filter(one => Number.isSafeInteger(one.number)).map(one => [one.number, one.person])),
     owners: new Set(Object.values<any>(read('strong-accounts.yaml').github ?? {}).filter(name => /^[a-z0-9][a-z0-9-]*$/i.test(String(name))).map(String)),
   }
 }
+
+/** Which of us is this account, as GitHub shows it with a change, a run or a commit? Its number says it. */
+export const personBehind = (org: Org, account: { login?: string; id?: number } | null | undefined): string | undefined => (typeof account?.id === 'number' ? org.numbers.get(account.id) : undefined)
 
 export type Somebody = {
   name: string

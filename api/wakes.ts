@@ -1,6 +1,7 @@
 // What wakes an agent: a red pull request of Dependabot, a flaw with a fix that Porthos found, and the round once a month. Only Pave wakes one, and never because somebody wrote something.
 // Each event makes one task, once. Its key says which event it was, so a second look finds the record of the first.
 import { mayStep } from '@pavedroads/agents'
+import { isRobot } from '@pavedroads/specs/words'
 import { agentsOf, cardSaysSo, standingOf, stateOf, type Agent } from './agents.ts'
 import { APPROVAL } from './changes.ts'
 import type { Pave } from './pave.ts'
@@ -9,7 +10,7 @@ import { isApp } from './apps.ts'
 import { TASK_STEPS, type Version, type Work } from './tasks.ts'
 import { whyOf } from './tasks-say.ts'
 
-const WORK = 'update-dependencies', DEPENDABOT = 'dependabot[bot]', GOOD = ['success', 'neutral', 'skipped']
+const WORK = 'update-dependencies', GOOD = ['success', 'neutral', 'skipped']
 type Woken = Pick<Work, 'event' | 'about' | 'versions' | 'pullRequest'> & { key: string }
 type Move = { name: string; from: string; to: string }
 
@@ -45,8 +46,8 @@ async function wake(pave: Pave, { card }: Agent, app: string, team: string, { ke
   return record
 }
 
-type Pull = { number: number; title: string; body: string | null; created_at: string; head: { sha: string }; user: { login: string } }
-const pullsOf = async (pave: Pave, app: string): Promise<Pull[]> => (((await pave.github.with(app, { pull_requests: 'read' }).news('/pulls?state=open&per_page=100')).data ?? []) as Pull[]).filter(one => one.user.login === DEPENDABOT)
+type Pull = { number: number; title: string; body: string | null; created_at: string; head: { sha: string }; user: object | null }
+const pullsOf = async (pave: Pave, app: string): Promise<Pull[]> => (((await pave.github.with(app, { pull_requests: 'read' }).news('/pulls?state=open&per_page=100')).data ?? []) as Pull[]).filter(one => isRobot(one.user, 'dependabot'))
 /** What Dependabot moves, in its own words: "Bump undici from 7.18.2 to 7.18.3", or one line for each package of a group. */
 export function movesOf({ title, body }: Pick<Pull, 'title' | 'body'>): Move[] {
   const one = /\bbump (\S+) from (\S+) to (\S+)/i.exec(title), many = [...(body ?? '').matchAll(/^Updates `([^`\s]+)` from (\S+) to (\S+)/gm)]

@@ -5,7 +5,7 @@ import { appFile } from './company.ts'
 import { world, type World } from './world.ts'
 
 /** Porthos names an image by the place where it lies at GitHub: under the name of its repository. */
-const BOT = 'pavedroads-porthos[bot]', short = (image: string) => `product-api-refunds@${image.slice(7, 19)}`, day = (days: number) => new Date(Date.now() + days * 24 * 3600_000).toISOString().slice(0, 10)
+const BOT = 'pavedroads-security-scanning[bot]', short = (image: string) => `product-api-refunds@${image.slice(7, 19)}`, day = (days: number) => new Date(Date.now() + days * 24 * 3600_000).toISOString().slice(0, 10)
 /** The end of an issue, as Porthos writes it. Whatever stands above it is for people. */
 const issue = (w: World, title: string, labels: string[], said: object, by = BOT) => w.github.issue('security-scanning-results', { title, labels, by, body: `For people. \`\`\`json\n{"not": "this one"}\n\`\`\`\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify(said)}\n\`\`\`\n\nPorthos writes this text anew at every look.` })
 const flaw = (image: string, more: object = {}) => ({ key: 'CVE-2026-1111 xz', kind: 'flaw', what: null, id: 'CVE-2026-1111', package: 'xz', serious: true, attacked: false, fix: '5.8.2', since: '2026-12-01', lastDay: '2026-12-15', holds: [image], images: { [short(image)]: { version: '5.8.1', in: 'app', holds: true, exception: null }, 'payouts@000000000000': { version: '5.8.1', in: 'app', holds: false, exception: null } }, exceptions: {}, ...more })

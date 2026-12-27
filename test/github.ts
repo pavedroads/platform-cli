@@ -3,6 +3,7 @@
 import { createHash, createPublicKey, generateKeyPairSync, randomBytes, sign, verify, type KeyObject } from 'node:crypto'
 import { createServer, type IncomingMessage } from 'node:http'
 import { crc32, deflateRawSync, gzipSync } from 'node:zlib'
+import { robots } from '@pavedroads/specs/words'
 
 type Tree = Map<string, string>
 export type Commit = { sha: string; tree: Tree; parents: string[]; message: string; by: string; at: string }
@@ -29,8 +30,12 @@ export class StandInGitHub {
   readonly apps = new Map<number, App>()
   readonly tokens = new Map<string, Given>()
   readonly asked: { method: string; path: string; status: number; app?: string }[] = []
-  /** Accounts and their numbers, as `GET /users/{name}` tells them. */
-  readonly accounts = new Map<string, number>([['a-real-account', 12345678]])
+  /** Accounts and their numbers, as `GET /users/{name}` tells them. A robot has its real one. */
+  readonly accounts = new Map<string, number>([['a-real-account', 12345678], ['dependabot[bot]', robots.dependabot], ...(['pave', 'pave-approval', 'org-admin', 'org-settings', 'security-scanning'] as const).map((app): [string, number] => [`pavedroads-${app}[bot]`, robots[app]])])
+  /** An account as GitHub shows it with whatever it did. Whoever stands nowhere above has a number that nobody else has. `a-name#7` is an account that has this name now, and the number 7. */
+  readonly account = (by: string): { login: string; id: number } => { const [login = '', number] = by.split('#'); return { login, id: Number(number ?? this.accounts.get(login.toLowerCase()) ?? 1_000_000_000 + Number.parseInt(sha1(login).slice(0, 7), 16)) } }
+  private readonly commitOf = (c: Commit) => ({ sha: c.sha, commit: { message: c.message, tree: { sha: c.sha }, committer: { date: c.at } }, author: this.account(c.by), parents: c.parents.map(sha => ({ sha })) })
+  private readonly issueOf = (i: Issue) => ({ number: i.number, created_at: i.at, closed_at: i.closed, html_url: `https://github.com/pavedroads/${i.repository}/issues/${i.number}`, title: i.title, body: i.body, state: i.state, user: this.account(i.by), labels: i.labels.map(name => ({ name })), assignees: i.assignees.map(login => ({ login })) })
   url = ''
   left = 5000                          // what the hour still has, and when it is over
   until = Date.now() + 3600_000
@@ -268,10 +273,10 @@ export class StandInGitHub {
       for (let at: string | undefined = repo.refs.get(`heads/${hit[2]}`) ?? hit[2]!; at && at !== hit[1]; at = repo.commits.get(at)?.parents[0]) if (repo.commits.has(at)) line.unshift(repo.commits.get(at)!)
       const from = repo.refs.get(`heads/${hit[1]}`) ?? hit[1]!, upTo = repo.refs.get(`heads/${hit[2]}`) ?? hit[2]!, above = (at: string | undefined, wanted: string): boolean => at !== undefined && (at === wanted || above(repo.commits.get(at)?.parents[0], wanted))
       if (repo.commits.has(from) && !above(upTo, from)) return ok({ status: above(from, upTo) ? 'behind' : 'diverged', ahead_by: 0, total_commits: 0, commits: [] })
-      return ok({ status: line.length ? 'ahead' : 'identical', ahead_by: line.length, total_commits: line.length, commits: line.map(commitOf) })
+      return ok({ status: line.length ? 'ahead' : 'identical', ahead_by: line.length, total_commits: line.length, commits: line.map(this.commitOf) })
     }
-    if ((hit = on('/commits/([^/]+)'))) { const c = repo.commits.get(repo.refs.get(`heads/${hit[1]}`) ?? hit[1]!); return c ? ok(commitOf(c)) : no(422, `No commit found for SHA: ${hit[1]}`) }
-    if (rest === '/commits') { const line: Commit[] = []; for (let at: string | undefined = repo.refs.get(`heads/${query.get('sha') ?? 'main'}`) ?? query.get('sha') ?? undefined; at; at = repo.commits.get(at)?.parents[0]) line.push(repo.commits.get(at)!); const path = query.get('path'); return paged(path ? line.filter(c => c.tree.get(path) !== (c.parents[0] ? repo.commits.get(c.parents[0])!.tree.get(path) : undefined)) : line, commitOf) }
+    if ((hit = on('/commits/([^/]+)'))) { const c = repo.commits.get(repo.refs.get(`heads/${hit[1]}`) ?? hit[1]!); return c ? ok(this.commitOf(c)) : no(422, `No commit found for SHA: ${hit[1]}`) }
+    if (rest === '/commits') { const line: Commit[] = []; for (let at: string | undefined = repo.refs.get(`heads/${query.get('sha') ?? 'main'}`) ?? query.get('sha') ?? undefined; at; at = repo.commits.get(at)?.parents[0]) line.push(repo.commits.get(at)!); const path = query.get('path'); return paged(path ? line.filter(c => c.tree.get(path) !== (c.parents[0] ? repo.commits.get(c.parents[0])!.tree.get(path) : undefined)) : line, this.commitOf) }
     if ((hit = on('/commits/([^/]+)/pulls'))) return paged(repo.pulls.filter(p => p.merged === hit![1]), p => this.pullOf(repo, p))
 
     // Pull requests
@@ -288,9 +293,9 @@ export class StandInGitHub {
       const pull = repo.pulls.find(p => p.number === Number(hit![1]))
       if (!pull) return no(404, 'Not Found')
       if (hit[2] === '/files') return paged(this.changes(repo, pull), f => f)
-      if (hit[2] === '/commits') { const line: Commit[] = [], start = this.start(repo, this.headOf(repo, pull)); for (let at = this.headOf(repo, pull); at !== start; at = line[0]!.parents[0]!) line.unshift(repo.commits.get(at)!); return paged(line, commitOf) }
+      if (hit[2] === '/commits') { const line: Commit[] = [], start = this.start(repo, this.headOf(repo, pull)); for (let at = this.headOf(repo, pull); at !== start; at = line[0]!.parents[0]!) line.unshift(repo.commits.get(at)!); return paged(line, this.commitOf) }
       if (hit[2] === '/reviews' && hit[3]) { const review = pull.reviews.find(r => r.id === Number(hit![3])); if (!review) return no(404, 'Not Found'); review.state = 'DISMISSED'; return ok({ id: review.id, state: review.state }) }
-      if (hit[2] === '/reviews') return paged(pull.reviews, r => ({ id: r.id, state: r.state, user: { login: r.by } }))
+      if (hit[2] === '/reviews') return paged(pull.reviews, r => ({ id: r.id, state: r.state, user: this.account(r.by) }))
       if (hit[2] === '/merge') return this.merge(repo, pull, body.sha, by, body.commit_title && `${body.commit_title}\n\n${body.commit_message ?? ''}`.trim())
       if (method === 'PATCH') { if (body.state === 'closed' && pull.state === 'open') pull.state = 'closed'; for (const key of ['title', 'body'] as const) if (body[key] !== undefined) pull[key] = body[key]; pull.updated = now() }
       return ok(this.pullOf(repo, pull))
@@ -326,14 +331,14 @@ export class StandInGitHub {
       const number = Number(hit[1]), issue = repo.issues.find(i => i.number === number)
       if (!issue) return no(404, 'Not Found')
       if (method === 'POST') { const made = { id: ++this.count, by, body: body.body }; issue.comments.push(made); return ok({ id: made.id }, 201) }
-      return paged(issue.comments, c => ({ id: c.id, body: c.body, user: { login: c.by } }))
+      return paged(issue.comments, c => ({ id: c.id, body: c.body, user: this.account(c.by) }))
     }
-    if ((hit = on('/issues/comments/(\\d+)'))) { const one = repo.issues.flatMap(i => i.comments).find(c => c.id === Number(hit![1])); if (!one) return no(404, 'Not Found'); if (method === 'PATCH') one.body = body.body; return ok({ id: one.id, body: one.body, user: { login: one.by } }) }
+    if ((hit = on('/issues/comments/(\\d+)'))) { const one = repo.issues.flatMap(i => i.comments).find(c => c.id === Number(hit![1])); if (!one) return no(404, 'Not Found'); if (method === 'PATCH') one.body = body.body; return ok({ id: one.id, body: one.body, user: this.account(one.by) }) }
     if (rest === '/labels' && method === 'POST') { if (repo.labels.some(l => l.name.toLowerCase() === body.name.toLowerCase())) return no(422, 'Validation Failed'); repo.labels.push({ name: body.name, color: body.color ?? 'ededed', description: body.description ?? null }); return ok(repo.labels.at(-1), 201) }
     if (rest === '/labels') return paged(repo.labels, l => l)
     if (rest === '/issues' && method === 'POST') { const made = this.issue(name, { title: body.title, body: body.body ?? '', labels: body.labels ?? [], assignees: body.assignees ?? [], by }); return ok({ number: made.number, html_url: `https://github.com/pavedroads/${name}/issues/${made.number}` }, 201) }
-    if (rest === '/issues') { const labels = query.get('labels')?.split(',') ?? [], state = query.get('state') ?? 'open'; return paged(repo.issues.filter(i => (state === 'all' || i.state === state) && labels.every(l => i.labels.includes(l))), issueOf) }
-    if ((hit = on('/issues/(\\d+)'))) { const issue = repo.issues.find(i => i.number === Number(hit![1])); if (!issue) return no(404, 'Not Found'); if (method === 'PATCH') for (const key of ['title', 'body', 'state', 'labels'] as const) if (body[key] !== undefined) (issue as any)[key] = body[key]; issue.closed = issue.state === 'open' ? null : issue.closed ?? now(); return ok(issueOf(issue)) }
+    if (rest === '/issues') { const labels = query.get('labels')?.split(',') ?? [], state = query.get('state') ?? 'open'; return paged(repo.issues.filter(i => (state === 'all' || i.state === state) && labels.every(l => i.labels.includes(l))), this.issueOf) }
+    if ((hit = on('/issues/(\\d+)'))) { const issue = repo.issues.find(i => i.number === Number(hit![1])); if (!issue) return no(404, 'Not Found'); if (method === 'PATCH') for (const key of ['title', 'body', 'state', 'labels'] as const) if (body[key] !== undefined) (issue as any)[key] = body[key]; issue.closed = issue.state === 'open' ? null : issue.closed ?? now(); return ok(this.issueOf(issue)) }
     if ((hit = on('/issues/(\\d+)/labels'))) { const pull = repo.pulls.find(p => p.number === Number(hit![1])), issue = repo.issues.find(i => i.number === Number(hit![1])), to = pull?.labels ?? issue?.labels; if (!to) return no(404, 'Not Found'); to.push(...(body.labels ?? [])); return ok(to.map(l => ({ name: l }))) }
     if ((hit = on('/attestations/(sha256:[0-9a-f]{64})'))) return paged(repo.proofs.get(hit[1]!) ?? [], bundle => ({ bundle, repository_id: repo.id }), 'attestations')
     if (rest === '/deployments' && method === 'POST') { const made = { id: ++this.count, ...body, statuses: [] as unknown[] }; repo.deployments.unshift(made); return ok(made, 201) }
@@ -389,14 +394,14 @@ export class StandInGitHub {
   private pullOf(repo: Repo, p: Pull): unknown {
     const head = (p as any).last ?? this.headOf(repo, p)
     return {
-      number: p.number, title: p.title, body: p.body, state: p.state, merged: p.merged !== null, merged_at: p.merged ? p.updated : null, created_at: p.updated, merge_commit_sha: p.merged, updated_at: p.updated, draft: false, user: { login: p.by }, labels: p.labels.map(name => ({ name })),
+      number: p.number, title: p.title, body: p.body, state: p.state, merged: p.merged !== null, merged_at: p.merged ? p.updated : null, created_at: p.updated, merge_commit_sha: p.merged, updated_at: p.updated, draft: false, user: this.account(p.by), labels: p.labels.map(name => ({ name })),
       head: { ref: p.head, sha: head, repo: { id: p.from === repo.name ? repo.id : 1, name: p.from, full_name: `${p.from === repo.name ? 'pavedroads' : 'somebody'}/${repo.name}` } }, base: { ref: p.base, repo: { id: repo.id, name: repo.name, full_name: `pavedroads/${repo.name}` } }, html_url: `https://github.com/pavedroads/${repo.name}/pull/${p.number}`,
       mergeable_state: p.state === 'open' && p.from === repo.name && this.collides(repo, p) ? 'dirty' : 'unknown',
     }
   }
   private runOf(repo: Repo, r: Run): unknown {
     return {
-      id: r.id, name: r.name, path: r.path, event: r.event, head_branch: r.branch, head_sha: r.head, head_commit: { id: r.head, message: repo.commits.get(r.head)?.message ?? '' }, status: r.status, conclusion: r.conclusion, run_attempt: r.attempt, created_at: r.created, updated_at: r.updated, actor: { login: r.by }, triggering_actor: { login: r.by },
+      id: r.id, name: r.name, path: r.path, event: r.event, head_branch: r.branch, head_sha: r.head, head_commit: { id: r.head, message: repo.commits.get(r.head)?.message ?? '' }, status: r.status, conclusion: r.conclusion, run_attempt: r.attempt, created_at: r.created, updated_at: r.updated, actor: this.account(r.by), triggering_actor: this.account(r.by),
       html_url: `https://github.com/pavedroads/${repo.name}/actions/runs/${r.id}`, referenced_workflows: r.shared.map(s => ({ ...s, sha: sha1(s.path) })), head_repository: { full_name: r.from === repo.name ? `pavedroads/${repo.name}` : r.from, id: r.from === repo.name ? repo.id : 1 }, repository: { full_name: `pavedroads/${repo.name}`, id: repo.id },
       // GitHub goes by the name of the branch. So the change of a stranger, whose branch has the same name as one of ours, stands there too.
       pull_requests: r.event === 'pull_request' ? repo.pulls.filter(p => p.state === 'open' && p.head === r.branch && r.from === repo.name).map(({ number }) => ({ number })) : [],
@@ -405,10 +410,8 @@ export class StandInGitHub {
 }
 
 const bearer = (ask: IncomingMessage) => (ask.headers.authorization ?? '').replace(/^Bearer /, '')
-const commitOf = (c: Commit) => ({ sha: c.sha, commit: { message: c.message, tree: { sha: c.sha }, committer: { date: c.at } }, author: { login: c.by }, parents: c.parents.map(sha => ({ sha })) })
 const assetOf = ({ id, name, data }: { id: number; name: string; data: Buffer }) => ({ id, name, size: data.length, state: 'uploaded', digest: `sha256:${createHash('sha256').update(data).digest('hex')}` })
 const checkOf = (c: Check) => ({ id: c.id, name: c.name, head_sha: c.head, status: c.status, conclusion: c.conclusion, app: { id: c.app }, output: c.output, details_url: c.details_url })
-const issueOf = (i: Issue) => ({ number: i.number, created_at: i.at, closed_at: i.closed, html_url: `https://github.com/pavedroads/${i.repository}/issues/${i.number}`, title: i.title, body: i.body, state: i.state, user: { login: i.by }, labels: i.labels.map(name => ({ name })), assignees: i.assignees.map(login => ({ login })) })
 
 /** Which right a call needs. The merge of a pull request writes contents, as at GitHub. */
 function rights(method: string, rest: string, isPull: (number: number) => boolean): string | undefined {

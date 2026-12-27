@@ -1,8 +1,9 @@
 // What is new between two versions of an app: each merged change in one sentence, who wrote it, and who read it.
+import { isRobot } from '@pavedroads/specs/words'
 import { onGitHub } from './apps.ts'
 import { APPROVAL } from './changes.ts'
 import type { Pave } from './pave.ts'
-import { called, type Org } from './rights.ts'
+import { called, personBehind, type Org } from './rights.ts'
 
 export type Change = { what: string; wrote?: string; read?: string; change?: string }
 const known = new WeakMap<Pave, Map<string, Change[]>>()
@@ -15,19 +16,19 @@ export async function changesOf(pave: Pave, org: Org, app: string, from: string 
   if (!had.has(key)) {
     const repo = pave.github.with(app, { contents: 'read', pull_requests: 'read', checks: 'read' }), all: any[] = from ? (await repo.get(`/compare/${from}...${to}`))?.commits?.reverse() ?? [] : await repo.get(`/commits?sha=${to}&per_page=20`) ?? []
     had.set(key, await Promise.all(all.filter(one => !isEmpty(one)).slice(0, 20).map(async one => {
-      const first = String(one.commit.message).split('\n')[0]!, number = /\(#(\d+)\)$/.exec(first)?.[1], author = one.author?.login
+      const first = String(one.commit.message).split('\n')[0]!, number = /\(#(\d+)\)$/.exec(first)?.[1], { author } = one
       if (isStart(one, app)) return { what: 'The starter code', change: one.html_url ?? `${at}/commit/${one.sha}` }
       const head = number && (await repo.get(`/pulls/${number}`))?.head?.sha, said = head ? (await repo.get(`/commits/${head}/check-runs?check_name=${APPROVAL.check}&app_id=${APPROVAL.app}&filter=latest`))?.check_runs?.[0]?.output?.title : undefined
       const { wrote, read } = whoDid(org, said ?? '')
-      return { what: first.replace(/ \(#\d+\)$/, ''), ...(wrote.length || author ? { wrote: wrote.join(', ') || person(org, author) } : {}), ...(read.length ? { read: read.join(', ') } : {}), change: `${at}/${number ? `pull/${number}` : `commit/${one.sha}`}` }
+      return { what: first.replace(/ \(#\d+\)$/, ''), ...(wrote.length || author?.login ? { wrote: wrote.join(', ') || person(org, author) } : {}), ...(read.length ? { read: read.join(', ') } : {}), change: `${at}/${number ? `pull/${number}` : `commit/${one.sha}`}` }
     })))
   }
   return had.get(key)!
 }
 
 // Two commits of each new repository come from no person: GitHub's first, with a README, and Pave's, with the starter code (`create.ts`).
-const isEmpty = (one: any): boolean => /\[bot\]$/.test(one.author?.login ?? '') && one.commit.message === 'Initial commit'
-const isStart = (one: any, app: string): boolean => /\[bot\]$/.test(one.author?.login ?? '') && String(one.commit.message).split('\n')[0] === `Start ${app}`
+const isEmpty = (one: any): boolean => isRobot(one.author, 'org-admin', 'pave') && one.commit.message === 'Initial commit'
+const isStart = (one: any, app: string): boolean => isRobot(one.author, 'pave') && String(one.commit.message).split('\n')[0] === `Start ${app}`
 
 /**
  * Who wrote a change and who read it, in the words of the check `approval`: "Sofia wrote it. Yuki read the rest, Daniel read the line that opens api to partner/card-processor (reply)."
@@ -46,9 +47,9 @@ function inFull(org: Org, short: string): string {
   return same.length === 1 ? same[0]! : short
 }
 /** The name for people. An account keeps its own, and a second one leads to the first. */
-const person = (org: Org, login = ''): string => {
-  const one = org.accounts.get(login.toLowerCase()), bot = /^(?:pavedroads-)?(.+)\[bot\]$/.exec(login)?.[1]
-  return one ?? (bot ? called(bot) : login)
+const person = (org: Org, author: { login?: string; id?: number }): string => {
+  const { login = '' } = author, bot = /^(?:pavedroads-)?(.+)\[bot\]$/.exec(login)?.[1]
+  return personBehind(org, author) ?? (bot ? called(bot) : login)
 }
 /** All names once: "Leila Haddad, Owen Price". */
 export const names = (all: Change[], which: 'wrote' | 'read'): string => [...new Set(all.flatMap(one => one[which]?.split(', ') ?? []))].join(', ')

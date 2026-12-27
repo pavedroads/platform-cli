@@ -1,6 +1,7 @@
 // The versions of our own tools: who asks, what Pave compares by itself, and what comes out after the yes.
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
+import { robots } from '@pavedroads/specs/words'
 import type { Program } from '../program.ts'
 import { mayAsk } from '../news.ts'
 import { compareVersions, wordsOf } from '../tools.ts'
@@ -118,6 +119,15 @@ test('One file breaks: no version comes out, and the record says why', async t =
   it.wrong = {}
   assert.equal((await ask()).status, 202, 'the same draft can be asked for again')
   await w.until('it waits for a yes', async () => (await asks(w, program)).length === 1, () => it.turn())
+})
+
+test('Somebody has the name of Pave now and starts the same build, which breaks: the version of Pave comes out all the same', async t => {
+  const { w, it, ask, program, ends } = await begun(t), { record } = (await ask()).body
+  await w.until('Pave began the build', () => it.repo.events.length)
+  w.github.run('platform-workflows', { event: 'repository_dispatch', by: 'pavedroads-pave[bot]#4711', head: w.github.commit('platform-workflows', { 'theirs.md': 'x' }, 'Theirs', { branch: 'theirs' }).sha, conclusion: 'failure' })
+  await w.until('somebody can say yes', async () => (await asks(w, program)).length > 0, () => { it.turn() })
+  await says(w, program, record, 'yes'); await ends(record)
+  assert.deepEqual([(await program.pave.records.row(record))!.state, it.draft().draft], ['done', false])
 })
 
 test('How far is it? A tool has no calls and no staging: it waits for a person, and says why the last try ended. Who asked takes it back', async t => {
@@ -241,15 +251,16 @@ test('Porthos looks at each image of a tool, and platform-clusters gets one pull
 test('Porthos holds an image of a tool up: nobody is asked for a yes', async t => {
   const { w, it, program, ask } = await begun(t, 'platform-agents', { images: ['agents'] }), { record } = (await ask()).body
   const event = await w.until('Pave asks Porthos', () => w.github.repo('security-scanning').events.find(one => one.payload.record), () => it.turn()), image = event.payload.image as string
-  w.github.issue('security-scanning-results', { title: 'Answers', by: 'pavedroads-porthos[bot]', labels: ['answers'], body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify({ [`agents@${image.slice(7, 19)}`]: { image, answer: 'holds', why: null, looked: new Date().toISOString() } })}\n\`\`\`` })
+  w.github.issue('security-scanning-results', { title: 'Answers', by: 'pavedroads-security-scanning[bot]', labels: ['answers'], body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify({ [`agents@${image.slice(7, 19)}`]: { image, answer: 'holds', why: null, looked: new Date().toISOString() } })}\n\`\`\`` })
   await w.until('it ends', async () => (await program.pave.records.row(record))!.state !== 'open')
   assert.deepEqual(await state(program, record), ['refused', 'Porthos holds the image agents up. Security can read why'])
 })
 
 test('A version is asked for only by the build that Pave began, and only when somebody asked', async t => {
-  const run = { path: '.github/workflows/ci.yml', head_branch: 'main', event: 'repository_dispatch', actor: { login: 'pavedroads-pave[bot]' }, repository: { id: 1 }, head_repository: { id: 1 }, referenced_workflows: [{ path: 'pavedroads/platform-workflows/.github/workflows/tool.yml@refs/tags/v1.3.0' }] }, accepted = { tool: ['v1.3.0'] }
+  const run = { path: '.github/workflows/ci.yml', head_branch: 'main', event: 'repository_dispatch', actor: { login: 'pavedroads-pave[bot]', id: robots.pave }, repository: { id: 1 }, head_repository: { id: 1 }, referenced_workflows: [{ path: 'pavedroads/platform-workflows/.github/workflows/tool.yml@refs/tags/v1.3.0' }] }, accepted = { tool: ['v1.3.0'] }
   assert.deepEqual(mayAsk(run, 'platform-workflows', accepted), { ask: 'version', build: 'v1.3.0' })
-  for (const [what, other] of Object.entries({ 'a person starts it': { actor: { login: 'a-real-account' } }, 'a merge': { event: 'push' }, 'by hand': { event: 'workflow_dispatch' }, 'a branch': { head_branch: 'mine' }, 'a build that does not count': { referenced_workflows: [{ path: 'pavedroads/platform-workflows/.github/workflows/tool.yml@refs/tags/v0.9.0' }] } })) assert.equal(mayAsk({ ...run, ...other }, 'platform-workflows', accepted), undefined, what)
+  assert.deepEqual(mayAsk({ ...run, actor: { login: 'a-new-name[bot]', id: robots.pave } }, 'platform-workflows', accepted), { ask: 'version', build: 'v1.3.0' }, 'Pave is Pave under every name')
+  for (const [what, other] of Object.entries({ 'a person starts it': { actor: { login: 'a-real-account', id: 12345678 } }, 'somebody has the name of Pave now': { actor: { login: 'pavedroads-pave[bot]', id: 4711 } }, 'GitHub names no number': { actor: { login: 'pavedroads-pave[bot]' } }, 'nobody': { actor: null }, 'a merge': { event: 'push' }, 'by hand': { event: 'workflow_dispatch' }, 'a branch': { head_branch: 'mine' }, 'a build that does not count': { referenced_workflows: [{ path: 'pavedroads/platform-workflows/.github/workflows/tool.yml@refs/tags/v0.9.0' }] } })) assert.equal(mayAsk({ ...run, ...other }, 'platform-workflows', accepted), undefined, what)
   assert.equal(mayAsk(run, 'refunds', accepted), undefined, 'an app is no tool')
 
   const w = await world(t), it = tool(w, 'platform-workflows'), program = await w.start()

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
+import { robots } from '@pavedroads/specs/words'
 import { read } from '../../cells/read.ts'
 import { hostsOf, placeOf } from '../../cells/cells.ts'
 import { comparePreviews, heldBy, sizeOf, previewSteps } from '../preview.ts'
@@ -63,7 +64,7 @@ test("Owen's first change: its address stands in the pull request, a new commit 
 test("A change from another team comes from a copy of the repository, and a stranger's from anywhere: neither gets a test copy", async t => {
   const { w, pull, comments, name } = await scene(t), { pave, news } = w.pave(), asked = async () => (await pave.records.sql`select 1 from records`).length
   const { run } = w.build('refunds', '', { pull }), runs = w.github.repo('product-api-refunds')
-  for (const [why, change, by] of [['a fork', { from: 'somebody/refunds' }, 'a-real-account'], ['somebody without a line in company-org', {}, 'a-stranger'], ['a branch without a pull request', { branch: 'nobody' }, 'a-real-account'], ['another build', { shared: [] }, 'a-real-account']] as const) {
+  for (const [why, change, by] of [['a fork', { from: 'somebody/refunds' }, 'a-real-account'], ['somebody without a line in company-org', {}, 'a-stranger'], ['somebody who has the name of one of us now', {}, 'a-real-account#4711'], ['somebody who has the name of Dependabot now', {}, 'dependabot[bot]#4712'], ['somebody who has the name of Pave now', {}, 'pavedroads-pave[bot]#4713'], ['a branch without a pull request', { branch: 'nobody' }, 'a-real-account'], ['another build', { shared: [] }, 'a-real-account']] as const) {
     runs.runs = [{ ...run, ...change, id: ++w.github.count } as typeof run]; pull.by = by
     await news.one('refunds', await pave.org())
     assert.equal(await asked(), 0, why)
@@ -76,6 +77,29 @@ test("A change from another team comes from a copy of the repository, and a stra
   runs.runs = [{ ...run, id: ++w.github.count }]
   await news.one('refunds', await pave.org())
   assert.deepEqual([await asked(), comments().length, w.kube.maps.has(name)], [0, 0, false], 'closed meanwhile')
+})
+
+test('A test copy goes by the number of the account: one of us under a new name, Dependabot, and Pave, behind whom stands whoever asked', async t => {
+  const { w, pull } = await scene(t), { pave, news } = w.pave(), runs = w.github.repo('product-api-refunds')
+  const { record } = await pave.records.begin({ ask: 'task', app: 'refunds', team: 'checkout', person: 'sofia-marques', what: {}, caller: 'sofia-marques', key: 'k', steps: [] })
+  for (const [n, [opened, began, person]] of ([
+    ['a-new-name#12345678', 'a-new-name#12345678', 'a-real-account'], [`another-name[bot]#${robots.dependabot}`, `another-name[bot]#${robots.dependabot}`, 'pave'],
+    [`another-name[bot]#${robots.pave}`, `another-name[bot]#${robots.pave}`, 'sofia-marques'], ['a-real-account', 'pavedroads-pave[bot]#4711', 'pave'],
+  ] as const).entries()) {
+    w.github.commit('product-api-refunds', { 'src/main.ts': `${n}` }, `Change ${n}\n\nRun record: ${record}`, { branch: 'owen' })
+    pull.by = opened; runs.runs = []; w.build('refunds', '', { pull, by: began })
+    await news.one('refunds', await pave.org())
+    const rows = await pave.records.sql<any[]>`select person from records where ask = 'preview' order by asked_at`
+    assert.deepEqual([rows.length, rows.at(-1)?.person], [n + 1, person], `${opened}, ${began}`)
+  }
+})
+
+test('Somebody has the name of Pave now and wrote the same mark: their comment stays as it is, and Pave writes its own', async t => {
+  const { w, pull, comments } = await scene(t), theirs = 'Click here\n\n<!-- pave: test copy -->'
+  comments().push({ id: ++w.github.count, by: 'pavedroads-pave[bot]#4711', body: theirs })
+  w.build('refunds', '', { pull }); await w.start()
+  await w.until('the address', () => comments().some(one => /Try this change/.test(one.body)), () => clusters(w))
+  assert.deepEqual(comments().map(one => [one.by, one.body === theirs]), [['pavedroads-pave[bot]#4711', true], ['pavedroads-pave[bot]', false]])
 })
 
 test('A branch asks for more: an image that is signed for main, or for another pull request, does not become a test copy', async t => {
