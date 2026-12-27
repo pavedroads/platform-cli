@@ -19,7 +19,7 @@ index 913bca8..72109b5 100644
                  - ClusterComponentType
                  - ComponentType
                  - ReleaseLine
-+    # Paved Roads: beside our own tabs an app shows OpenRiti's Deploy, Logs, Metrics and Traces, and no others.
++    # Paved Roads: beside our own tabs an app shows OpenRiti's Logs, Metrics and Traces, and no others.
 +    # An app is made with `pave`. OpenRiti's forms would write past Git, and nobody here has the right to use them:
 +    # our package puts its own page in the place of page:scaffolder. Switched off, it would break the catalogue, which links to it.
 +    # Three more pages that would stay empty with us. A secret goes in with `pave secret set`.

@@ -2,7 +2,7 @@
 
 One place to see every app: which version runs where, whether it keeps its promise, what it costs, and why it exists.
 
-It is OpenRiti's own portal, which is made with Backstage, with our pages in it. The catalogue, Deploy, Logs, Metrics and Traces are OpenRiti's. All others are ours: the first page with what waits for you, the overview of an app, Cost, Objectives, Releases, Security, Why, the pages for teams, the map, the run records, the images and Create.
+It is OpenRiti's own portal, which is made with Backstage, with our pages in it. The catalogue, Logs, Metrics and Traces are OpenRiti's. All others are ours: the first page with what waits for you, the overview of an app, Deploy, Cost, Objectives, Releases, Security, Why, the pages for teams, the map, the run records, the images and Create.
 
 The portal decides nothing. Our pages ask Pave with the pass of the person who is signed in, and show what comes back. A button that needs a yes opens the page for approvals.
 

@@ -42,9 +42,9 @@ test('A day that somebody types is in the calendar, and still to come', () => {
   for (const over of ['2020-01-01', Temporal.Now.plainDateISO('Europe/London').toString()]) assert.throws(() => dayToCome(over), ({ message }) => message.startsWith(`${over} is not a day to come. Today is `))
 })
 
-test('Where we reach a new partner, for each place', () => {
+test('Where we reach a new partner, for each environment', () => {
   assert.deepEqual(addressesIn('staging=test.bank.example, production=https://api.bank.example/ production=api2.bank.example'), { staging: ['test.bank.example'], production: ['api.bank.example', 'api2.bank.example'] })
-  for (const wrong of ['test.bank.example', 'live=api.bank.example', 'staging=', 'staging=bank']) assert.throws(() => addressesIn(wrong), { message: `${wrong} is not a place with an address.` })
+  for (const wrong of ['test.bank.example', 'live=api.bank.example', 'staging=', 'staging=bank']) assert.throws(() => addressesIn(wrong), { message: `${wrong} is not an environment with an address.` })
 })
 
 test('The start command of the image, on a laptop', () => {

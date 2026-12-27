@@ -33,7 +33,7 @@ export function CostTab() {
                 ? <Rows head={['Part', 'What it asks for', '>A month']} rows={parts.map(p => [<b>{p.name}</b>, p.what, pounds(p.pounds)])} />
                 : <Quiet>Waits for its first day</Quiet>}
             </Card>
-            <Card title="In each place" wide={4}>
+            <Card title="In each environment" wide={4}>
               {answer.places.length
                 ? answer.places.map(p => <Line key={p.environment} name={p.environment}><b>{pounds(p.pounds)}</b></Line>)
                 : <Quiet>Waits for its first day</Quiet>}

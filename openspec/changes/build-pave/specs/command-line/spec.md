@@ -50,3 +50,7 @@ A command SHALL end with an exit code and one sentence: your turn (3, 4, 5), a r
 #### Scenario: Ines begins alone
 - **WHEN** Ines, in no team, types `pave team create merchants --buddy checkout`
 - **THEN** one person from Security is asked, then Ines leads a team of one, with a board and a wiki
+
+#### Scenario: Marta makes the first product team
+- **WHEN** Marta types `pave team create settlement --buddy checkout`, and there is no team Checkout yet
+- **THEN** the plan says that Platform stands in until there is a team checkout

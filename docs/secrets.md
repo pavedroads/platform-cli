@@ -5,7 +5,7 @@ A secret is a value that opens something: a key of a partner, a password. It nev
 ## Give an app a secret
 
 1. Write its name into `app.yaml`, under the component that needs it, and merge that change: `secrets: [CARD_PROCESSOR_KEY]`.
-2. Set the value, for each place on its own:
+2. Set the value, for each environment on its own:
 
    ```sh
    pave secret set refunds/CARD_PROCESSOR_KEY --env staging
@@ -19,7 +19,7 @@ For production somebody else from your team has to agree. Both of you see the sa
 
 ## What happens to the value
 
-Your laptop seals it before it leaves, for one app, one component and one place. Only that place can open it. Pave carries the sealed letter and can't read it.
+Your laptop seals it before it leaves, for one app, one component and one environment. Only that environment can open it. Pave carries the sealed letter and can't read it.
 
 ## See what is set
 
@@ -27,7 +27,7 @@ Your laptop seals it before it leaves, for one app, one component and one place.
 pave secret list refunds
 ```
 
-You see names, places and days, and never a value.
+You see names, environments and days, and never a value.
 
 ## From a script
 

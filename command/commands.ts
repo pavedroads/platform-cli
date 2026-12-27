@@ -39,7 +39,7 @@ export type Command = {
 
 export const places = ['development', 'staging', 'production'] as const
 const app: Arg = { name: 'app', what: 'the app. Leave it out in its own folder', optional: true, next: 'apps' }
-const env = (what: string): Flag => ({ name: 'env', value: 'PLACE', words: places, what })
+const env = (what: string): Flag => ({ name: 'env', value: 'ENVIRONMENT', words: places, what })
 const team = (what: string): Flag => ({ name: 'team', value: 'TEAM', what })
 const type: Flag = { name: 'type', value: 'TYPE', words: ['api', 'web', 'worker', 'job'], what: 'who starts the work: another program (api), a person in a browser (web), a message (worker), the clock or one of us (job)' }
 
@@ -89,21 +89,21 @@ export const commands: Command[] = [
   },
   {
     words: 'app logs', says: 'lines of one app, with names hidden', who: 'whoever is on call too', args: [{ name: 'app', what: 'the app, or one part of it: payouts/payout-file', next: 'apps' }],
-    flags: [env('which place. Without it: production, or the last place where it runs'), { name: 'component', value: 'NAME', what: 'only this one' }, { name: 'since', value: 'TIME', what: 'such as 15m, 2h or 1d. Without it: the last hour' }, { name: 'text', value: 'WORD', what: 'only lines with this word' }],
+    flags: [env('which environment. Without it: production, or the last one where it runs'), { name: 'component', value: 'NAME', what: 'only this one' }, { name: 'since', value: 'TIME', what: 'such as 15m, 2h or 1d. Without it: the last hour' }, { name: 'text', value: 'WORD', what: 'only lines with this word' }],
     example: 'pave app logs payouts\npave app logs refunds --env staging --since 15m --text error', run: async () => (await apps()).logs,
   },
-  { words: 'app open', says: 'its page in the portal, or its address', who: 'everybody', args: [app], flags: [env('open the app itself in this place')], example: 'pave app open refunds\npave app open refunds --env development', run: async () => (await apps()).open },
+  { words: 'app open', says: 'its page in the portal, or its address', who: 'everybody', args: [app], flags: [env('open the app itself in this environment')], example: 'pave app open refunds\npave app open refunds --env development', run: async () => (await apps()).open },
   {
     words: 'app start', says: 'one run of a job, by hand', changes: 'pave', who: 'whoever is on call too', args: [{ name: 'app', what: 'the app and its job: payouts/payout-file', next: 'apps' }],
-    flags: [env('which place. Without it: production')], more: 'What somebody stopped goes on with resume.',
+    flags: [env('which environment. Without it: production')], more: 'What somebody stopped goes on with resume.',
     example: 'pave app start payouts/payout-file --reason "The bank asked for it again"\npave app start payouts/payout-file --env staging', run: async () => (await apps()).start,
   },
   {
     words: 'app pause', says: 'stop a job or an app, and keep it all', changes: 'pave', who: 'Security too', args: [{ name: 'app', what: 'the app, or one part of it: payouts/payout-file', next: 'apps' }],
-    flags: [env('which place. Without it: production')],
+    flags: [env('which environment. Without it: production')],
     more: 'One person alone may do it. It stays stopped, also in a new version, until a person types resume.', example: 'pave app pause payouts/payout-file --reason "The bank asks us to wait"', run: async () => (await apps()).pause,
   },
-  { words: 'app resume', says: 'go on after a pause', changes: 'pave', who: 'whoever is on call too', args: [{ name: 'app', what: 'the app, or the part that was paused', next: 'apps' }], flags: [env('which place. Without it: production')], example: 'pave app resume payouts/payout-file', run: async () => (await apps()).resume },
+  { words: 'app resume', says: 'go on after a pause', changes: 'pave', who: 'whoever is on call too', args: [{ name: 'app', what: 'the app, or the part that was paused', next: 'apps' }], flags: [env('which environment. Without it: production')], example: 'pave app resume payouts/payout-file', run: async () => (await apps()).resume },
   { words: 'app move', says: 'to another team. Both teams agree', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'app', what: 'the app', next: 'apps' }], flags: [team('who gets it')], example: 'pave app move reports --team checkout --reason "They work on it already"', run: async () => (await apps()).move },
   {
     words: 'app retire', says: 'end it, once nobody calls it', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'app', what: 'the app', next: 'apps' }],
@@ -127,7 +127,7 @@ export const commands: Command[] = [
   {
     words: 'partner request', says: 'may our app call them?', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'partner', what: 'the company, such as identity-check' }],
     flags: [{ name: 'app', value: 'APP', what: 'which app will call them. Leave it out in its own folder' }, { name: 'sends', value: 'DATA', what: 'what data leaves us, with commas between' }, { name: 'answers', what: 'they may call our app back, such as to say how a payment ended' },
-      { name: 'purpose', value: 'TEXT', what: 'only for a new partner: what they do for us' }, { name: 'address', value: 'PLACE=NAME', many: true, what: 'only for a new partner: where we reach them, once for each place' }],
+      { name: 'purpose', value: 'TEXT', what: 'only for a new partner: what they do for us' }, { name: 'address', value: 'ENVIRONMENT=NAME', many: true, what: 'only for a new partner: where we reach them, once for each environment' }],
     more: 'Security agrees first. A partner that nobody of ours calls yet needs two things more: what they do for us, and their addresses.',
     example: 'pave partner request identity-check --app merchant-app --reason "Check a business is real" --sends "name, address, company number"\npave partner request new-bank --app payouts --reason "A second bank for the day when one is down" --sends "business name, account, amount" --purpose "Pays businesses out" --address staging=test.bank.example --address production=api.bank.example', run: async () => (await people()).partner,
   },
@@ -173,8 +173,8 @@ export const commands: Command[] = [
   // ---- secrets and agents
   {
     words: 'secret set', says: 'store a value. Nobody sees it again', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'secret', what: 'the app and the name from app.yaml: refunds/CARD_PROCESSOR_KEY' }],
-    flags: [env('which place'), { name: 'component', value: 'NAME', what: 'needed only when several components list this name' }],
-    more: 'You type the value and see nothing. It is sealed on this computer, and only the place it goes to can open it. A script gives the value through standard input, never on the command line. In production somebody else has to agree.',
+    flags: [env('which environment'), { name: 'component', value: 'NAME', what: 'needed only when several components list this name' }],
+    more: 'You type the value and see nothing. It is sealed on this computer, and only the environment it goes to can open it. A script gives the value through standard input, never on the command line. In production somebody else has to agree.',
     example: 'pave secret set refunds/CARD_PROCESSOR_KEY --env staging\nprintf %s "$KEY" | pave secret set refunds/CARD_PROCESSOR_KEY --env staging', run: async () => (await secrets()).set,
   },
   { words: 'secret list', says: 'names only: where each is set, and since when', who: 'engineers and approvers', args: [app], example: 'pave secret list refunds', run: async () => (await secrets()).list },
