@@ -122,8 +122,11 @@ test('The answer with the number of the issue is lost, and all is well again bef
   const record = await alarm(pave, 'The disk is full', 'platform', { soon: true })
   await pave.steps.busy.get(record)
   assert.deepEqual(issues().map(one => one.state), ['open'], 'GitHub has it, and we do not know its number')
+  // Whoever writes the same last line into an issue of their own gets nothing closed, and holds up nothing.
+  const theirs = w.github.issue('platform-clusters', { title: 'A question', labels: ['alarm'], by: 'pavedroads-pave[bot]#4711', body: `Run record: ${record}` })
+  issues().sort(one => (one === theirs ? -1 : 1))
   await fineAgain(pave, 'The disk is full')
-  assert.deepEqual([issues().map(one => one.state), (await pave.records.row(record))!.state], [['closed'], 'done'])
+  assert.deepEqual([issues().map(one => [one.title, one.state]).sort(), (await pave.records.row(record))!.state], [[['A question', 'open'], ['The disk is full', 'closed']], 'done'])
 })
 
 test('GitHub refuses each question about the alarm: its end holds up nobody', async t => {

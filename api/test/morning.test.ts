@@ -43,6 +43,15 @@ test('An alarm that Pave opened itself stands in the list with the number it cam
   assert.deepEqual(alarms.map((one: any) => [one.what, one.incident]), [['a check on a change of Pave is red', 'INC-77']])
 })
 
+test('Nobody looks from outside: that alarm comes from GitHub itself, and gets its number like the others', async t => {
+  const { w, get } = await scene(t), body = 'On call: Chloe Dubois.\n\n<!-- pave-outside nobody looks -->'
+  const issue = w.github.issue('product-api-refunds', { title: 'Alarm: Nobody looks from outside', labels: ['alarm'], by: 'github-actions[bot]', body })
+  for (const [by, text] of [['github-actions[bot]#4711', body], ['github-actions[bot]', 'Another run of ours wrote this.']] as const) w.github.issue('product-api-refunds', { title: 'Alarm: free money', labels: ['alarm'], by, body: text })
+  const { alarms } = await get(await w.start(), '/v1/apps/refunds/objectives')
+  assert.deepEqual(alarms.map((one: any) => one.what), ['Nobody looks from outside'])
+  assert.match(await w.until('the issue has its number', () => /^Run record: (INC-\d+)$/m.exec(issue.body)?.[1]), /^INC-/)
+})
+
 test("Marta's morning: what rings, what has a last day, which update waits and which merged by itself, and only that team sees it", async t => {
   const { w, get, rings } = await scene(t), program = await w.start(), alarm = rings('product-api-refunds', 'refunds-api: slower than promised')
   const finding = { kind: 'flaw', what: null, id: 'CVE-2026-1234', package: 'openssl', serious: true, attacked: false, fix: '3.5.2', lastDay: '2027-01-08', holds: [], images: { [`refunds@${'a'.repeat(12)}`]: { version: 'v1.0.0', holds: false, exception: null } } }
@@ -172,8 +181,9 @@ test('A first version: the starter code comes from no person, and the last chang
   // Only Pave writes starter code, and only a robot of ours makes the first commit. Whoever has a new name on GitHub is still the same person.
   const wrote = async (message: string, by: string) => { w.github.commit('product-api-refunds', { by: `${message} ${by}` }, message, { by }); const [{ what, wrote } = {}] = await changesOf(program.pave, await program.pave.org(), 'refunds', undefined, w.github.main('product-api-refunds').sha); return [what, wrote] }
   for (const [message, by, what, who] of [
-    ['Start refunds', `a-new-name[bot]#${robots.pave}`, 'The starter code', undefined], ['Start refunds', 'pavedroads-pave[bot]#4711', 'Start refunds', 'Pave'], ['Start refunds', 'dependabot[bot]', 'Start refunds', 'Dependabot'],
-    ['Initial commit', 'pavedroads-org-admin[bot]#4712', 'Initial commit', 'Org Admin'], ['Say more', 'a-new-name#23456789', 'Say more', 'owen-price'],
+    ['Start refunds', `a-new-name[bot]#${robots.pave}`, 'The starter code', undefined], ['Start refunds', 'pavedroads-pave[bot]#4711', 'Start refunds', 'Somebody from outside'], ['Start refunds', 'dependabot[bot]', 'Start refunds', 'Dependabot'],
+    ['Initial commit', 'pavedroads-org-admin[bot]#4712', 'Initial commit', 'Somebody from outside'], ['Say more', 'a-new-name#23456789', 'Say more', 'owen-price'],
+    ['Say more', 'Owen-Price#4711', 'Say more', 'Somebody from outside'], ['Say more', 'owen-price[bot]#4711', 'Say more', 'owen-price[bot]'], ['Say more', 'a-helper#4711', 'Say more', 'a-helper'], ['Say more', `a-new-name[bot]#${robots.pave}`, 'Say more', 'Pave'],
   ] as const) assert.deepEqual(await wrote(message, by), [what, who], by)
   const now = w.github.main('product-api-refunds').sha
   for (const robot of ['org-admin', 'pave'] as const) { w.github.commit('product-api-refunds', { robot }, 'Initial commit', { by: `a-new-name[bot]#${robots[robot]}` }); assert.deepEqual(await changesOf(program.pave, await program.pave.org(), 'refunds', now, w.github.main('product-api-refunds').sha), [], robot) }
