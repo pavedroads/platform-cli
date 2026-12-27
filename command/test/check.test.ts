@@ -46,7 +46,7 @@ test('A file that nobody can read', async t => {
 })
 
 test('Two lines for one app: the file is still read, and the wrong one of the two hears it', () => {
-  const two = { ...company, 'company-org/repositories.yaml': company['company-org/repositories.yaml'].replace('product-api-refunds: checkout', 'product-api-refunds: checkout\napp-web-refunds: settlement') }
+  const two = { ...company, 'company-org/repositories.yaml': company['company-org/repositories.yaml'].replace('product-api-refunds: checkout', 'product-api-refunds: checkout\nproduct-web-refunds: settlement') }
   assert.notEqual(two['company-org/repositories.yaml'], company['company-org/repositories.yaml'])
   assert.equal(check(refunds, two).exit, 0)
   assert.match(check(refunds.replace('openTo:', 'openFor:'), two).lines[0], /openFor is not a key/)

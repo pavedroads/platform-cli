@@ -141,7 +141,7 @@ export const commands: Command[] = [
     flags: [env('Without it: production'), { name: 'minutes', value: 'MINUTES', what: '5 to 60. Without it: 60' }],
     more: 'In production somebody else has to agree. Every word that you type inside is recorded, and it closes by itself.', example: 'pave access request refunds --reason "INC-209, stuck refunds"', run: async () => (await people()).access,
   },
-  { words: 'approve', says: 'yes, to anything that waits', who: 'everybody of ours', args: [{ name: 'record', what: 'the number of the ask, such as R-1077', next: 'records' }], more: 'It opens the page where you read all that changes and touch your key. No command can say yes for you.', example: 'pave approve R-1077', run: async () => (await people()).approve },
+  { words: 'approve', says: 'yes, to anything that waits', who: 'everybody of ours', args: [{ name: 'record', what: 'the number of the ask, such as R-1077', next: 'records' }], more: 'It opens the approval page. There you read all that changes, and touch your key. No command can say yes for you.', example: 'pave approve R-1077', run: async () => (await people()).approve },
   {
     words: 'refuse', says: 'no, with a reason', who: 'everybody of ours', args: [{ name: 'record', what: 'the number of the ask, such as R-1077', next: 'records' }],
     flags: [{ name: 'take-back', what: 'you asked for it, and you don\'t want it any more' }, { name: 'not-me', what: 'it names you, and you did not do it. It stops at once, and Security is told' }], example: 'pave refuse R-1077\npave refuse R-1077 --take-back\npave refuse R-1077 --not-me', run: async () => (await people()).refuse,

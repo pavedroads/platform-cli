@@ -141,7 +141,7 @@ test('How far is it? A tool has no calls and no staging: it waits for a person, 
   assert.deepEqual(await next(), ['v1.0.1', `The build of v1.0.1 broke in tool / check, at "Test it, and build it". No version comes out (${broke.record})`, undefined, undefined])
   it.wrong = {}
   const { record } = await toTheYes()
-  assert.deepEqual(await next(), ['v1.0.1', 'Waits for a yes from Tom', record, program.pave.yesPage(record)])
+  assert.deepEqual(await next(), ['v1.0.1', 'Waits for a yes from Tom', record, program.pave.approvalPage(record)])
 
   assert.deepEqual([await back('tom-fischer', record), await back('mateo-ruiz', record)], [403, 202])
   await ends(record)

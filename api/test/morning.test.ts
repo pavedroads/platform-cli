@@ -88,7 +88,7 @@ test("Tom's and Amara's morning: what is open in our own images and programs, on
   const proof = finds(w, 'proof refunds', 'proof', { refunds: { holds: true } }), key = finds(w, 'key code/platform-clusters github-token 1a2b', 'key', {}, { what: 'github-token', at: 'old/notes.md:7 in commit 1a2b3c' }), app = finds(w, 'key code/product-api-refunds aws-key 3c4d', 'key', {}, { what: 'aws-key' })
   for (const by of ['a-stranger', `${SCANNER}#4711`]) finds(w, 'CVE-2026-6 openssl', 'flaw', { portal: '2027-01-03', approval: '2027-01-03' }, flaw('CVE-2026-6')).by = by      // only the scanner can say what it found
   both.by = `another-name[bot]#${robots['security-scanning']}`      // and it is still the scanner when its App has another name
-  const base = finds(w, 'blocked base node-26', 'blocked', { 'images/node-26': { holds: true } }, { what: 'base' }), moved = finds(w, 'moved pave 111111111111', 'moved', { pave: {} }, { what: 'sha256:22' }), blind = finds(w, 'blind code', 'blind', { 'code/platform-clusters': {}, 'code/ledger': {} })
+  const base = finds(w, 'blocked base node-26', 'blocked', { 'images/node-26': { holds: true } }, { what: 'base' }), moved = finds(w, 'moved pave 111111111111', 'moved', { pave: {} }, { what: 'sha256:22' }), blind = finds(w, 'blind code', 'blind', { 'code/platform-clusters': {}, 'code/product-api-ledger': {} })
 
   const link = ({ number }: { number: number }) => `https://github.com/pavedroads/security-scanning-results/issues/${number}`, lines = async (team: string, who: string) => (await list(team, who)).list.map((one: any) => [one.app, one.what, one.link])
   assert.deepEqual(await lines('platform', 'tom-fischer'), [
@@ -139,7 +139,7 @@ test('What is new in the next version, who wrote it and who read it, and no door
   await sql`update records set state = 'done', ended_at = now()`
   const { record } = await program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.1.0', image: image('b'), commit: w.github.main('product-api-refunds').sha }, caller: 'leila-haddad', key: 'k', steps: [{ name: 'production', input: { waits } }], also: putOff({ for: waits }) })
   const during = async () => (await get(program, '/v1/apps/refunds/releases')).next
-  assert.deepEqual([(await during()).says, (await during()).yes], [`Waits for ${waits}`, program.pave.yesPage(record)])
+  assert.deepEqual([(await during()).says, (await during()).yes], [`Waits for ${waits}`, program.pave.approvalPage(record)])
   await program.pave.records.say(record, 'sofia-marques', 'agreed', {})
   assert.deepEqual([(await during()).yes, (await get(program, `/v1/records/${record}`)).yes], [undefined, undefined])
   await sql`update steps set name = 'calls', result = ${sql.json({ for: 'v1.1.0 gets 10 of 100 calls' })} where record = ${record}`

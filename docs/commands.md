@@ -311,7 +311,7 @@ pave access request refunds --reason "INC-209, stuck refunds"
 
 ### pave approve
 
-Yes, to anything that waits. It opens the page where you read all that changes and touch your key. No command can say yes for you. For everybody of ours.
+Yes, to anything that waits. It opens the approval page. There you read all that changes, and touch your key. No command can say yes for you. For everybody of ours.
 
 ```sh
 pave approve R-1077

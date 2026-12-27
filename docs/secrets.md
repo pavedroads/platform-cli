@@ -15,7 +15,7 @@ A secret is a value that opens something: a key of a partner, a password. It nev
 
 A key of several lines comes best from its file: `pave secret set refunds/BANK_KEY --env staging < key.pem`. If your terminal can't paste several lines, the command says so and takes none of them.
 
-For production somebody else from your team has to agree. Both of you see the same 16 letters: you in the terminal, they on the page where they say yes. Compare them. If they differ, somebody changed the value on its way, so say no and call Security.
+For production somebody else from your team has to agree. Both of you see the same 16 letters: you in the terminal, they on the approval page. Compare them. If they differ, somebody changed the value on its way, so say no and call Security.
 
 ## What happens to the value
 

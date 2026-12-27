@@ -28,7 +28,7 @@ export const withTypes = (text: string, version: string): string => {
   return !last || lines.some(line => line[1] === version) ? text : text.replace(last[0], () => `${last[0]}\n${version}: ${last[2]}`)
 }
 
-/** What the page of the yes says about it, and where a pull request follows. */
+/** What the approval page says about it, and where a pull request follows. */
 export async function usersOf(pave: Pave, tool: string, version: string, images: Thing[]): Promise<Use[]> {
   if (tool === 'platform-workflows') return [{ repository: 'security-guardrails', says: `Apps and tools may build with ${version} once Security adds it to ${LIST} in security-guardrails. Pave opens that pull request` }, { repository: 'platform-archetypes', says: `Apps that take ${version} keep their types. Pave opens a pull request in platform-archetypes with that line` }]
   const { files } = await pave.ours.main('platform-clusters').catch(error => { if (error.status === 404 || error.status === 422) return { files: new Map<string, string>() }; throw error })

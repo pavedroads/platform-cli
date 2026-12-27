@@ -202,7 +202,7 @@ test('v1.2.0 comes back at night', async () => {
   has(await look('Ines Carvalho', '/records/R-1093', 'Security and the auditor'), 'Only Checkout, Security and the auditor read R-1093.')
 })
 
-test('A run record that waits for a yes leads to the page for it', async () => {
+test('A run record that waits for a yes leads to the approval page', async () => {
   await moment('morning')
   has(await look('Marta Nowak', '/records/R-1090', 'What happened'), 'Open Waits for a yes from Marta or Ravi', 'api: copies: 2 to 3')
   const link = await (await as('Marta Nowak')).run(`[...document.querySelectorAll('a')].find(a => a.innerText.trim() === 'Open the approval page').href`)

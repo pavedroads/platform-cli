@@ -42,7 +42,7 @@ export type Me = {
   guest?: { reason: string; until: string }
 }
 
-/** GET /v1/waiting: every ask that waits for a yes of this person. `page` is where the yes is given. */
+/** GET /v1/waiting: every ask that waits for a yes of this person. `page` is the approval page. */
 export type Waiting = { waits: { record: string; what: string; app?: Name; since: Time; page: string }[] }
 
 /** GET /v1/apps: the map, and the list of teams. */
@@ -139,7 +139,7 @@ export type Releases = {
     /** One sentence: "Waits for a yes from Sofia Marques or Yuki Tanaka", "Can go to production". */
     says: string
     record?: string
-    /** The page where the yes is given, when one is asked for. */
+    /** The approval page, when a yes is asked for. */
     yes?: string
   }
   versions: Version[]
@@ -211,7 +211,7 @@ export type RunRecord = {
   waitsFor?: string
   since?: Time
   usually?: string
-  /** While it waits for a yes, the page where that is given: ".../requests/R-1077". It may come in either field. */
+  /** While it waits for a yes, its approval page: ".../requests/R-1077". It may come in either field. */
   yes?: string
   page?: string
   entries: { at: Time; who: string; what: string; data?: { says?: string; version?: string; changes?: { what: string; from?: string | number; to?: string | number }[] } }[]

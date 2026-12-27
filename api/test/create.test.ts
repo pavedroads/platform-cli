@@ -142,7 +142,7 @@ test('The plan of a job names the database that its starter code brings, with it
 test('Ravi starts an app while GitHub does not answer, and there is one repository when it is back', async t => {
   const w = await world(t), program = await w.start()
   await w.call(program, 'ravi-shah', 'GET', '/v1/me')
-  await w.until('Pave knows the company', async () => { await program.pave.guardrails(); await program.pave.cells('staging'); return true })
+  await w.until('Pave knows the company', async () => { await program.pave.securityGuardrails(); await program.pave.cells('staging'); return true })
   w.github.mood = 'off'
   const ask = { ...refunds, name: 'fees', team: 'settlement' }, said = await w.call(program, 'ravi-shah', 'POST', '/v1/apps', ask)
   assert.deepEqual([said.status, said.body.message, said.body.done, said.body.notYet], [503, 'GitHub does not answer. It is not you.', 'name, budget', 'the repository'], JSON.stringify(said.body))
@@ -156,7 +156,7 @@ test('Ravi starts an app while GitHub does not answer, and there is one reposito
 test('Our key service stops, before the pull request and once more while it waits: the answer says what is done, and there is one request in the end', async t => {
   const w = await world(t), program = await w.start(), off = (silent: boolean) => { w.keys.silent = silent; if (silent) program.pave.github.tokens.clear() }
   await w.call(program, 'ravi-shah', 'GET', '/v1/me')
-  await w.until('Pave knows the company', async () => { await program.pave.guardrails(); await program.pave.cells('staging'); return true })
+  await w.until('Pave knows the company', async () => { await program.pave.securityGuardrails(); await program.pave.cells('staging'); return true })
   off(true)
   const said = await w.call(program, 'ravi-shah', 'POST', '/v1/apps', { ...refunds, name: 'fees', team: 'settlement' })
   assert.deepEqual([said.status, said.body.message, said.body.done, said.body.notYet], [503, 'Our key service does not answer. It is not you.', 'name, budget', 'the repository'], JSON.stringify(said.body))

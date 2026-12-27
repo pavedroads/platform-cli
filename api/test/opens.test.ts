@@ -23,15 +23,15 @@ const pages = (one: Opens, number?: number): string[] => pagesOf(one, placeOf(on
 /** All five run everywhere, each with a build that Pave knows. */
 async function company(t: TestContext) {
   const w = await world(t), { pave } = w.pave()
-  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')!.replace(/^product-api-(payments|payouts): .*\n/gm, '')}${Object.entries(APPS).map(([app, team]) => `product-api-${app}: ${team}\n`).join('')}` })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')!.replace(/^product-api-(payments|payouts): .*\n/gm, '')}${Object.entries(APPS).map(([app, team]) => `${lines.get(app)!.repository}: ${team}\n`).join('')}` })
   for (const [app, team] of Object.entries(APPS)) {
-    w.github.addRepo(`product-api-${app}`, { 'app.yaml': file(app) })
-    await pave.records.begin({ ask: 'image', app, team, person: 'leila-haddad', what: { image: image(app) }, caller: 'test', key: app, steps: [{ name: 'proofs', input: { image: image(app), commit: w.github.main(`product-api-${app}`).sha, build: 'v1.3.0' } }] })
+    w.github.addRepo(lines.get(app)!.repository, { 'app.yaml': file(app) })
+    await pave.records.begin({ ask: 'image', app, team, person: 'leila-haddad', what: { image: image(app) }, caller: 'test', key: app, steps: [{ name: 'proofs', input: { image: image(app), commit: w.github.main(lines.get(app)!.repository).sha, build: 'v1.3.0' } }] })
   }
   w.github.commit('platform-deployments', Object.fromEntries(Object.keys(APPS).flatMap(app => PLACES.map(place => [`apps/${app}/${place}.yaml`, cellText(cell(app, place))]))))
   w.deploy()
   for (const app of Object.keys(APPS)) w.kube.healthy(app, 'production')
-  const shown = (app: string, place: string) => w.github.repo(`product-api-${app}`).deployments.find(one => one.environment === place)!.statuses
+  const shown = (app: string, place: string) => w.github.repo(lines.get(app)!.repository).deployments.find(one => one.environment === place)!.statuses
   return { w, pave, shown, look: () => new Where(pave).look() }
 }
 

@@ -32,7 +32,7 @@ function block(text: string): any {
 const written = (all: any[]): any[] => all.filter(one => isRobot(one.user, 'security-scanning') && !one.pull_request)
 const results = (pave: Pave) => pave.github.with('security-scanning-results', { issues: 'read' })
 
-/** An image has the name under which it lies at GitHub, and that is the name its repository had when it was built. So one app can stand there under more than one. */
+/** The scanner writes an app by its own name. Lines from before can still say a name of its repository, so we look for those too. */
 const namesIn = async (pave: Pave, app: string): Promise<string[]> => [...new Set([...namesOf(await pave.owned(), app), app])]
 /** The look was fine, and only the signature failed. Asking again after some minutes helps. */
 export const notSigned = (said: Said | undefined): boolean => said?.answer === 'not-looked' && said.why === 'not-signed'
