@@ -56,4 +56,4 @@ The whole command:
 - [Somebody breaks into Pave] → No yes and no permit come from it. It could stop apps, go back or change staging. GitHub and the clusters log that themselves.
 
 ## Not tried yet
-Sections 1 and 7 of `tasks.md` try these first: delivery that leaves the shares alone, the App with its key service, a sealed secret that production opens, the recorded hour inside, a new database password without a stop, a sign-in that ends everywhere in five minutes, `pave app run`, and the command on macOS and Windows, which want a paid certificate.
+Sections 1 and 7 of `tasks.md` try the hard parts first, and say of each what was seen and what is open. One of them nobody has tried at all: a new password for a database while its app works.
