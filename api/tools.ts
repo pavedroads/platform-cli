@@ -87,6 +87,12 @@ async function fileOf(pave: Pave, tool: string, id: number, to: string): Promise
   return `sha256:${digest.digest('hex')}`
 }
 
+/** A file that stayed the same, such as our list of licences, has a signature from each build that made it. We want the one from this commit. Its certificate names the commit, and the check afterwards says whether it is real. */
+const ofCommit = (bundles: any[], commit: string): any[] => {
+  const ours = bundles.filter(one => Buffer.from(String(one.verificationMaterial?.certificate?.rawBytes ?? ''), 'base64').includes(commit))
+  return ours.length > 0 ? ours : bundles          // the check says what is wrong with them
+}
+
 /**
  * What stands at the draft now, and that each piece of it is ours: exactly what tool.yaml names at this commit, signed by a version of our shared build that counts, from this commit of main.
  * Pave reads the registry and the draft itself. What the build said only has to agree with that.
@@ -111,14 +117,14 @@ export async function whatStands(pave: Pave, tool: string, record: string, { ver
   for (const { name, digest } of images) {
     if (blocked.has(digest)) throw no(`Security blocked the image ${name}`)
     const beside = await registry(() => besideImage(pave.registry, `pavedroads/${name}`, digest))
-    for (const type of [BUILD_RECORD, PARTS_LIST]) await signed(name, () => pave.proofs(beside.image, beside.bundles, { type, ...by }))
+    for (const type of [BUILD_RECORD, PARTS_LIST]) await signed(name, () => pave.proofs(beside.image, ofCommit(beside.bundles, commit), { type, ...by }))
   }
   const folder = await mkdtemp(join(tmpdir(), 'draft-'))
   try {
     for (const { id, name } of assets) {
       const file = join(folder, String(id)), digest = await fileOf(pave, tool, id, file)
       const kept = (await pave.github.with(tool, { attestations: 'read' }).get(`/attestations/${digest}?per_page=100`))?.attestations ?? []
-      await signed(name, () => pave.proofs({ digest, file }, kept.map((one: any) => one.bundle).filter(Boolean), { type: BUILD_RECORD, ...by }))
+      await signed(name, () => pave.proofs({ digest, file }, ofCommit(kept.map((one: any) => one.bundle).filter(Boolean), commit), { type: BUILD_RECORD, ...by }))
       files.push({ name, digest })
       await rm(file)          // one at a time: there is room for the largest one, and not for all
     }

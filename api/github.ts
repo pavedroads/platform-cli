@@ -185,7 +185,7 @@ export class GitHub {
       })
       this.hangs = false
     } catch {
-      this.hangs ||= performance.now() - began >= short        // one that refuses at once costs nobody any time
+      this.hangs ||= stop.signal.aborted || performance.now() - began >= short        // one that refuses at once costs nobody any time
       throw new Silent('GitHub does not answer')
     } finally { clearTimeout(over); if (look) this.looking = false }
     setTimeout(() => stop.abort(), rest).unref()

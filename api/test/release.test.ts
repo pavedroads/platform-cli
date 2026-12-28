@@ -411,6 +411,23 @@ test('GitHub falls silent in the moment when it names the old version again: the
   assert.deepEqual([back.status, back.body.record, back.body.message.split('. ')[0]], [409, record, `refunds is back at v1.0.0 already: ${record}`], 'whoever is called and types the way back reads that it has happened')
 })
 
+test('GitHub refuses a step of a release for good: a quarter of an hour later it is over, and the next one can go', async t => {
+  const { w, program, turn } = await second(t), { steps, records } = program.pave, ask = () => w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
+  const { record } = (await ask()).body
+  w.github.refuses = { method: 'PATCH', path: new RegExp(`/releases/${page(w, 'v1.1.0').id}$`) }
+  await sofia(w, program, record)
+  await w.until('GitHub refuses it', async () => (await records.sql`select 1 from steps where record = ${record} and result ? 'wrong'`).length === 1, () => { w.approve(); w.deploy(); w.kube.healthy('refunds', 'production') })
+  w.github.commit('product-api-refunds', { 'src/mend.ts': 'the mend' }, 'Mend it'); w.build('refunds', 'v1.2.0')
+  await w.until('v1.2.0 is in staging', async () => (await records.sql`select 1 from records where ask = 'image' and state = 'done'`).length === 3, turn)
+  w.kube.healthy('refunds', 'staging', 31)
+  assert.equal((await ask()).status, 409)
+  while (steps.busy.has(record)) await steps.busy.get(record)
+  await records.sql`update steps set result = jsonb_set(result, '{wrong}', to_jsonb(${new Date(Date.now() - 16 * 60_000).toISOString()}::text)) where record = ${record} and result ? 'wrong'`
+  await steps.go(record, true)
+  assert.equal((await records.row(record))!.state, 'failed')
+  assert.equal((await ask()).status, 202)
+})
+
 test('Two owners bring in v1.1.1 by hand while Pave is off, in the middle of a release: its record ends when Pave is back', async t => {
   const { w, program, state } = await atTen(t), image = `sha256:${'7'.repeat(64)}`
   await program.stop()

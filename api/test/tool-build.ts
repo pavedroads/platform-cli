@@ -6,6 +6,8 @@ import { MANIFEST } from '../registry.ts'
 import type { World } from './world.ts'
 
 export const sum = (data: Buffer | string): string => `sha256:${createHash('sha256').update(data).digest('hex')}`
+/** As in a real signature: the certificate names the commit. */
+export const certificate = (commit: string) => ({ verificationMaterial: { certificate: { rawBytes: Buffer.from(`run of ${commit} on main`).toString('base64') } } })
 /** What a test may let go wrong while everything is signed. */
 export type Wrong = { signer?: string; commit?: string; noFile?: string; noParts?: string; breaks?: string; says?: (request: any) => any; leaves?: (draft: Release) => void }
 type Makes = { images?: string[]; files?: string[] }
@@ -48,7 +50,7 @@ export function tool(w: World, name: string, makes: Makes = {}, change = 'Give M
     const { wrong } = it, draft = repo.releases.find(one => one.draft && one.tag_name === version), at = github.main(name).sha, moved = commit !== at, about: Partial<Omit<Run, 'artifacts'>> = { event: 'repository_dispatch', by, head: at, shared: [{ path: 'pavedroads/platform-workflows/.github/workflows/tool.yml@refs/tags/v1.3.0', ref: 'refs/tags/v1.3.0' }] }
     it.builds++
     if (moved || wrong.breaks || !draft) return void github.run(name, { ...about, conclusion: 'failure', jobs: [{ name: 'tool / check', conclusion: 'failure', steps: [{ name: moved ? 'Is it still the commit that somebody said yes to?' : wrong.breaks ?? 'Is there a draft?', conclusion: 'failure' }] }] })
-    const signer = wrong.signer ?? workflow('platform-workflows', 'tool.yml', 'v1.3.0'), statement = { signer, repository: name, branch: 'main', commit: wrong.commit ?? commit, predicate: {} }
+    const signer = wrong.signer ?? workflow('platform-workflows', 'tool.yml', 'v1.3.0'), statement = { signer, repository: name, branch: 'main', commit: wrong.commit ?? commit, predicate: {}, ...certificate(wrong.commit ?? commit) }
     const images = (makes.images ?? []).map(one => {
       const digest = w.registry.manifest(`pavedroads/${one}`, { schemaVersion: 2, mediaType: MANIFEST, config: w.registry.blob(`pavedroads/${one}`, '{}'), layers: [], annotations: { commit, one, build: it.builds } })
       for (const type of [BUILD_RECORD, PARTS_LIST]) if (!(type === PARTS_LIST && wrong.noParts === one)) w.sign(one, digest, { type, ...statement })
