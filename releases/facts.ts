@@ -2,7 +2,7 @@
 import { linesOf, namesIn, shareOf } from '../cells/cells.ts'
 import type { State, Thing, Wish } from '../cells/cells.ts'
 import { cellNamespace } from '../cells/names.ts'
-import { changing } from './releases.ts'
+import { changing, goodOne, returns } from './releases.ts'
 import type { Calls, Count, Facts } from './releases.ts'
 
 /** What the platform cluster holds: bindings and doors by their names, and what OpenRiti made of a binding by the binding's uid. */
@@ -20,7 +20,7 @@ const unheard = (thing: Thing | undefined, made: Thing | undefined) => {
     || written?.reason === 'ApplyFailed' || (!!made && written?.observedGeneration !== made.metadata.generation)
 }
 
-export function standingOf(state: State, wish: Wish, seen: Seen): Pick<Facts, 'engine' | 'mainReady' | 'nextReady' | 'shared'> {
+export function standingOf(state: State, wish: Wish, seen: Seen): Pick<Facts, 'engine' | 'mainReady' | 'mainAnswers' | 'nextReady' | 'nextAnswers' | 'shared'> {
   let engine = true
   const runs = (binding: string, release?: string) => {
     if (!release) return true
@@ -30,15 +30,24 @@ export function standingOf(state: State, wish: Wish, seen: Seen): Pick<Facts, 'e
     const up = made?.status?.resources?.every((r: any) => r.kind !== 'Deployment' || ['Healthy', 'Suspended'].includes(r.healthStatus))
     return thing?.spec.releaseName === release && says(thing, 'Ready') && says(made, 'ResourcesApplied') && !!up
   }
-  const names = namesIn(state).filter(name => !state.paused.includes(name)).map(name => ({ full: `${wish.project}-${name}`, lines: linesOf(state, name), fresh: state.next?.parts[name]?.main }))
-  const main = names.map(n => runs(n.full, n.lines.main)), next = names.map(n => runs(`${n.full}-next`, n.lines.next))
-  const doors = Object.entries(state.open ? wish.doors : {}).map(([door, name]) => {
+  // After going back only the old version counts. A component that it does not have may be the very one that did not start.
+  const counts = (name: string) => state.step !== 'back' || !!state.main?.parts[name]
+  const names = namesIn(state).filter(name => !state.paused.includes(name)).map(name => ({ full: `${wish.project}-${name}`, lines: linesOf(state, name), fresh: state.next?.parts[name]?.main, counts: counts(name) }))
+  const main = names.map(n => !n.counts || runs(n.full, n.lines.main)), next = names.map(n => runs(`${n.full}-next`, n.lines.next))
+  // Git can name doors of a program that runs nowhere: of a version that waits for its turn, or of the one that people left. They never get ready, and nothing here may wait for them.
+  const good = state.step === 'back' || returns(state) ? goodOne(state) : undefined
+  const doors = Object.entries(state.open ? wish.doors : {}).filter(([, name]) => (good ? good.parts[name] : linesOf(state, name).main)).map(([door, name]) => {
     const thing = seen.doors.get(`${door}-${wish.environment}`), share = shareOf(state, name)
     if (unheard(thing, seen.rendered.get(thing?.metadata.uid))) engine = false
     const weight = (line: string) => thing?.spec.backendOverrides?.find((b: any) => b.name === line)?.weight
     return weight('main') === 100 - share && weight('next') === share && says(thing, 'Ready')
   })
-  return { engine, mainReady: main.every(up => up), nextReady: names.every((n, i) => next[i] && (n.lines.main !== n.fresh || main[i])), shared: doors.every(up => up) }
+  const answer = (up: (i: number, second: boolean) => boolean) => names.every(({ lines }, i) => ['worker', 'job'].includes(lines.kind) || up(i, !!lines.next))
+  return {
+    engine, mainReady: main.every(up => up), mainAnswers: answer(i => main[i]!), shared: doors.every(up => up),
+    // A component that is the same in both versions has no second line, so it answers in the main one.
+    nextReady: names.every((n, i) => next[i] && (n.lines.main !== n.fresh || main[i])), nextAnswers: answer((i, second) => (second ? next[i]! : main[i]!)),
+  }
 }
 
 /** What Kubernetes says about the CronJob of a component. OpenRiti copies it into the platform cluster. */

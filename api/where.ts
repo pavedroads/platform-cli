@@ -2,6 +2,7 @@
 // What is true comes from the release controller and from our open asks. Each look compares that with what GitHub was told last, and tells only the difference.
 // So a look that was cut off, or comes an hour late, tells nothing twice and leaves nothing out.
 import type { Release, State } from '../cells/cells.ts'
+import { returns } from '../releases/releases.ts'
 import type { Repository } from './github.ts'
 import type { Stand } from './maps.ts'
 import { PLACES, type Pave } from './pave.ts'
@@ -24,10 +25,15 @@ const lineOf = ({ version, image, record }: Pick<Release, 'version' | 'image' | 
 
 /** What is true in one place now: what runs, what is on its way, and what waits. Live means healthy, with every call. */
 export function truth(environment: string, state: State | undefined, asked?: Asked): Line[] {
-  const { main, next, step = '', held = false, paused = [], ill = '' } = state ?? {}, lines: Line[] = []
+  const { main, next, step = '', paused = [], ill = '', mainMayHave = '' } = state ?? {}, lines: Line[] = []
   if (step === 'retired') return []
-  const again = held && ['returned', 'settling', 'moving'].includes(step) ? next : undefined      // somebody went back after the release had ended: `next` is the old version
-  const live = (one: Release) => (step === 'latest' && ill && Date.now() - Date.parse(ill) > 300_000 ? lineOf(one, 'failure', 'Not healthy') : lineOf(one, 'success', 'Live'))
+  const again = state && returns(state) && ['returned', 'settling', 'moving'].includes(step) ? next : undefined      // somebody went back after the release had ended: `next` is the old version
+  const live = (one: Release): Line => {
+    if (ill && Date.now() - Date.parse(ill) > 300_000 && (['latest', 'back', 'returned'].includes(step) || (again && step === 'settling'))) return lineOf(one, 'failure', 'Not healthy')
+    // It is not up again in the first line yet, or the doors do not follow yet.
+    if (mainMayHave || (again && step === 'returned' && ill)) return ['back', 'silent', 'returned'].includes(step) ? lineOf(one, 'in_progress', WAY.returning!) : lineOf(one, 'failure', 'Not healthy')
+    return lineOf(one, 'success', 'Live')
+  }
   if (main && paused.includes('*')) lines.push(lineOf(main, 'inactive', 'Stopped'))
   else if (main && environment !== 'production') lines.push(step === 'healthy' ? lineOf(main, 'success', 'Healthy') : step === 'unhealthy' ? lineOf(main, 'failure', 'Not healthy') : lineOf(main, 'in_progress', 'Starts'))
   else if (main) lines.push(['new', 'closed'].includes(step) ? lineOf(main, 'in_progress', WAY[step]!) : again ? lineOf(main, 'failure', `${BACK}${again.version}`) : live(main))
@@ -59,7 +65,7 @@ export class Where {
     const { pave } = this, { sql } = pave.records, org = await pave.org()
     const [stands, asks, marks] = await Promise.all([
       pave.maps.all(),
-      sql<{ app: string; record: string; input: any; step: string; back: boolean }[]>`select r.app, r.record, s.input, s.name as step, s.result->'keep' ? 'told' as back from records r join lateral (select name, input, result from steps where record = r.record and state <> 'done' order by n limit 1) s on true where r.ask = 'release' and r.state = 'open' order by r.asked_at`,
+      sql<{ app: string; record: string; input: any; step: string; back: boolean }[]>`select r.app, r.record, s.input, s.name as step, s.result->'keep' ? 'went' as back from records r join lateral (select name, input, result from steps where record = r.record and state <> 'done' order by n limit 1) s on true where r.ask = 'release' and r.state = 'open' order by r.asked_at`,
       sql<{ source: string; mark: string }[]>`select source, mark from seen where source like 'where:%'`,
     ])
     const known = new Map(marks.map(row => [row.source, JSON.parse(row.mark) as Mark])), apps = new Set([...stands.map(stand => stand.app), ...asks.map(ask => ask.app), ...[...known.keys()].map(source => source.slice(6).split('/')[0]!)])

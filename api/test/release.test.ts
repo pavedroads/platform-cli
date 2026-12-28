@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { parse } from 'yaml'
 import type { Program } from '../program.ts'
+import { cellText } from '../cell.ts'
 import { nobodyCalls, reached } from '../reach.ts'
 import { clock } from '../stands.ts'
 import { appFile } from './company.ts'
+import { wentBack } from './kube.ts'
 import { world, type World } from './world.ts'
 
 /** refunds v1.0.0 runs in production, and v1.1.0 is ready in staging since 31 minutes. */
@@ -279,11 +281,11 @@ test('Worse than the old one: Git names the old version again, and the record sa
   w.deploy()
   w.kube.state('refunds', 'production', (_, wish) => ({ step: 'ten', share: 10, next: wish }))
   await new Promise(done => setTimeout(done, 150))
-  w.kube.state('refunds', 'production', { step: 'back', share: 0, held: true }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
+  w.kube.state('refunds', 'production', { step: 'back', share: 0, ...wentBack('v1.1.0', 'v1.0.0') }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
   await w.until('it ends', async () => (await program.pave.records.row(record))!.state === 'gone-back', () => w.approve())
   assert.deepEqual([production(w).version, production(w).image, production(w).components.api.copies, production(w).components.api.settings.REFUND_WINDOW_DAYS], ['v1.0.0', first.image, 3, 90], 'copies stay, settings go back')
   assert.match((await program.pave.records.entries(record)).at(-1)!.data.text, /6 of 150/)
-  assert.deepEqual((await lines(program, record)).filter(line => /goes back|goes to/.test(line)), ['no call goes to v1.1.0 any more', 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)'], 'once, and with the reason')
+  assert.deepEqual((await lines(program, record)).filter(line => /goes back|leaves/.test(line)), ['every call leaves v1.1.0', 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)'], 'once, and with the reason')
   assert.equal(page(w, 'v1.1.0').prerelease, true)
   assert.match(page(w, 'v1.1.0').body, new RegExp(`\\nWent back: \\d\\d:\\d\\d, ${record}$`), 'the notes of the next version begin with it')
 })
@@ -319,7 +321,7 @@ test('03:12: Chloe, on call, goes back alone, while GitHub and the approval mach
   const back = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/refunds/rollback', { reason: 'INC-209' })
   assert.deepEqual([back.status, back.body.from, back.body.to], [202, 'v1.1.0', 'v1.0.0'], JSON.stringify(back.body))
   assert.deepEqual({ ...w.kube.order('refunds', 'production'), id: '' }, { id: '', do: 'rollback', by: 'chloe-dubois' })
-  w.kube.state('refunds', 'production', state => ({ step: 'returned', share: 100, next: state.healthy[1], healthy: [state.healthy[1]!], held: true, asked: w.kube.order('refunds', 'production').id }))
+  w.kube.state('refunds', 'production', state => ({ step: 'returned', share: 100, next: state.healthy[1], healthy: [state.healthy[1]!], ...wentBack('v1.1.0', 'v1.0.0', 'chloe-dubois'), asked: w.kube.order('refunds', 'production').id }))
   await w.until('the calls are back', async () => (await program.pave.records.entries(back.body.record)).some(entry => entry.what === 'calls-went-back'))
   w.github.mood = 'well'
   await w.until('it ends', async () => (await program.pave.records.row(back.body.record))!.state === 'done', () => w.approve())
@@ -354,7 +356,7 @@ test('03:12, and GitHub takes every question and never answers: Chloe goes back 
   assert.deepEqual(pages.map(one => [one.status, one.body.message]), [[200, undefined], [503, 'GitHub does not answer. It is not you.'], [200, undefined]], 'only the list of versions lies at GitHub alone')
   // One short wait at the start, and then nobody waits for each question again. Everything together has to end long before whoever asked gives up.
   assert.ok(plan.ms < 4_000 && [back, ...pages].every(one => one.ms < 6_000), `nobody waits for a silent GitHub again and again: ${[plan, back, ...pages].map(one => one.ms).join(', ')} ms`)
-  w.kube.state('refunds', 'production', state => ({ step: 'returned', share: 100, next: state.healthy[1], healthy: [state.healthy[1]!], held: true, asked: w.kube.order('refunds', 'production').id }))
+  w.kube.state('refunds', 'production', state => ({ step: 'returned', share: 100, next: state.healthy[1], healthy: [state.healthy[1]!], ...wentBack('v1.1.0', 'v1.0.0', 'chloe-dubois'), asked: w.kube.order('refunds', 'production').id }))
   w.github.mood = 'well'
   await w.until('it ends', async () => (await program.pave.records.row(back.body.record))!.state === 'done', () => w.approve())
   assert.deepEqual([production(w).version, production(w).image], ['v1.0.0', first.image])
@@ -369,7 +371,7 @@ test('The emergency key took an app back while Pave was off: Pave puts Git right
   w.kube.state('refunds', 'production', (_, wish) => ({ step: 'ten', share: 10, next: wish }))
   await new Promise(done => setTimeout(done, 150))
   const key = new Date(Date.now()).toISOString()
-  w.kube.state('refunds', 'production', { step: 'latest', share: 0, next: null, held: true, key }, 'every call went to v1.0.0 by hand (chloe-dubois)')
+  w.kube.state('refunds', 'production', { step: 'latest', share: 0, next: null, ...wentBack('v1.1.0', 'v1.0.0', 'chloe-dubois'), uses: [{ do: 'back', who: 'chloe-dubois', at: key }] }, 'every call went to v1.0.0 by hand (chloe-dubois)')
   await w.until('Git names the old one', () => production(w).version === 'v1.0.0', () => w.approve())
   const rows = async () => (await program.pave.records.sql`select record, person, state, reason from records where ask = 'rollback'`).map(row => ({ ...row }))
   await w.until('both end', async () => (await rows())[0]!.state === 'done' && (await program.pave.records.row(record))!.state === 'gone-back', () => w.approve())
@@ -395,18 +397,20 @@ async function atTen(t: TestContext) {
 test('Chloe takes v1.1.0 back in the middle of its release: the record of that release says who did it, and where the reason stands', async t => {
   const { w, program, record, state } = await atTen(t), back = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/refunds/rollback', { reason: 'INC-209' })
   assert.equal(back.status, 202, JSON.stringify(back.body))
-  w.kube.state('refunds', 'production', { step: 'back', share: 0, held: true, asked: w.kube.order('refunds', 'production').id }, 'every call goes back to v1.0.0, because a person asked for it (v1.1.0)')
+  w.kube.state('refunds', 'production', { step: 'back', share: 0, ...wentBack('v1.1.0', 'v1.0.0', 'chloe-dubois'), asked: w.kube.order('refunds', 'production').id }, 'every call goes back to v1.0.0, because a person asked for it (v1.1.0)')
   await w.until('both end', async () => await state() === 'gone-back' && (await program.pave.records.row(back.body.record))!.state === 'done', () => w.approve())
-  assert.deepEqual((await lines(program, record)).slice(-2), ['no call goes to v1.1.0 any more', `Chloe Dubois took it back to v1.0.0. Why stands in ${back.body.record}`])
+  assert.deepEqual((await lines(program, record)).slice(-2), ['every call leaves v1.1.0', `Chloe Dubois took it back to v1.0.0. Why stands in ${back.body.record}`])
+  const { body: { versions: [one] } } = await w.call(program, 'leila-haddad', 'GET', '/v1/apps/refunds/releases')
+  assert.deepEqual([one.version, one.back.by, one.back.record, one.back.incident], ['v1.1.0', 'Chloe Dubois', back.body.record, 'INC-209'], 'and not Pave')
 })
 
 test('GitHub falls silent in the moment when it names the old version again: the record of the release still ends, and the next version can go out', async t => {
   const { w, program, record, state } = await atTen(t)
   w.github.changed = (method, path) => { if (method === 'PUT' && /\/merge$/.test(path) && /Go back/.test(w.github.repo('platform-deployments').pulls.at(-1)!.title)) w.github.mood = 'off'; return false }
-  w.kube.state('refunds', 'production', { step: 'back', share: 0, held: true, next: null }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
+  w.kube.state('refunds', 'production', { step: 'back', share: 0, ...wentBack('v1.1.0', 'v1.0.0'), next: null }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
   await w.until('it is merged', () => production(w).version === 'v1.0.0', () => w.approve())
   // Meanwhile Flux brings the file, and the release controller sees that Git names what runs.
-  w.deploy(); w.kube.state('refunds', 'production', { step: 'latest', held: false, refused: [] })
+  w.deploy(); w.kube.state('refunds', 'production', { step: 'latest', left: '', refused: [] })
   w.github.mood = 'well'
   await w.until('it ends', async () => await state() !== 'open')
   assert.equal(await state(), 'gone-back')
@@ -437,10 +441,20 @@ test('Two owners bring in v1.1.1 by hand while Pave is off, in the middle of a r
   await program.stop()
   const map = w.kube.maps.get('pave-release-refunds-production')!, wish = JSON.parse(map.data.wish!), next = { ...wish.release, id: 'by-hand-1', version: 'v1.1.1', image, record: 'none' }
   map.data.wish = JSON.stringify({ ...wish, release: next })
-  w.kube.state('refunds', 'production', old => ({ main: next, next: null, step: 'latest', held: false, share: 0, healthy: [next, old.main!] }), 'v1.1.1 came in while Pave was down, and is healthy. It gets every call')
+  w.kube.state('refunds', 'production', old => ({ main: next, next: null, step: 'latest', left: '', share: 0, healthy: [next, old.main!] }), 'v1.1.1 came in while Pave was down, and is healthy. It gets every call')
   const again = await w.start(), [row] = await again.pave.records.sql<{ record: string }[]>`select record from records where ask = 'release' and state = 'open'`
   await w.until('it ends', async () => (await again.pave.records.row(row!.record))!.state !== 'open', () => w.approve())
   void state
+})
+
+test('Two owners bring in v1.1.1 by hand while Pave is off, and it is still on its way when Pave is back: it stays in Git, and nobody reads that something went back by itself', async t => {
+  const { w, program } = await atTen(t), image = `sha256:${'7'.repeat(64)}`, comments = () => w.github.repo('platform-deployments').issues.reduce((so, issue) => so + issue.comments.length, 0)
+  await program.stop()
+  w.github.commit('platform-deployments', { 'apps/refunds/production.yaml': cellText({ ...production(w), version: 'v1.1.1', image, record: 'none' }) }, 'v1.1.1 by hand'); w.deploy()
+  w.kube.state('refunds', 'production', (old, wish) => ({ step: 'all', share: 100, next: wish, left: '', refused: [old.next!.id], healthy: [old.main!] }), 'v1.1.1 came in while Pave was down, and is healthy. It gets every call')
+  const again = await w.start(), { records } = again.pave, [row] = await records.sql<{ record: string }[]>`select record from records where ask = 'release' and state = 'open'`, before = comments()
+  await w.until('it ends', async () => (await records.row(row!.record))!.state !== 'open', () => w.approve())
+  assert.deepEqual([(await records.row(row!.record))!.state, (await lines(again, row!.record)).at(-1), production(w).version, production(w).image, comments()], ['gone-back', 'Two owners brought in v1.1.1 by hand', 'v1.1.1', image, before])
 })
 
 test('A first version never comes up in production: its team reads where to look, and the next version takes its place', async t => {

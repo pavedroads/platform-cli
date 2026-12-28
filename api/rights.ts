@@ -22,6 +22,8 @@ export const pounds = (text: unknown): number => Number(/£([\d,]+(?:\.\d+)?)/.e
 export const called = (name: string): string => name.split('-').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')
 /** A real account is called as it is, also when it plays somebody. An invented person has a name. */
 export const full = (org: Org, name: string): string => (org.accounts.has(name) ? name : called(name))
+/** Whoever used the emergency key. Nobody may know them, and then Pave writes in its own name. */
+export const whose = (org: Org, name: string): string => (org.people.has(name) || org.accounts.has(name) ? name : 'pave')
 /** The same, with the first name alone. */
 export const short = (org: Org, name: string): string => (org.accounts.has(name) ? name : firstName(name))
 export const firstName = (name: string): string => called(name).split(' ')[0]!

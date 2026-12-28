@@ -2,7 +2,7 @@
 import { parse } from 'yaml'
 import { former } from '../cells/cells.ts'
 import type { Cell } from '../cells/cells.ts'
-import { canEnd, returns, type Ask } from '../releases/releases.ts'
+import { canEnd, hasCalls, mayStill, returns, type Ask } from '../releases/releases.ts'
 import { bring, close, isMerged, type Change } from './changes.ts'
 import { cellText } from './cell.ts'
 import { dueBetween } from './clock.ts'
@@ -103,15 +103,24 @@ export function orderSteps(pave: Pave): Record<string, Handler> {
   }
 
   const moved: Handler = async job => {
-    const app = job.row.app!, state = (await pave.maps.read(app, 'production'))?.state, { to } = job.input
-    const there = !!state && (state.main?.image === to.image || (state.next?.image === to.image && state.share === 100))
-    if (!there) return late(job, 15, 'the calls to move', new End('failed', `The calls did not go back in 15 minutes. The way by hand stands in platform-clusters/by-hand`), 2)
-    job.say('pave-releases', 'calls-went-back', { from: job.input.from, to: to.version })
+    const app = job.row.app!, stand = await pave.maps.read(app, 'production'), state = stand?.state, { from, to } = job.input, id = job.results.order?.id
+    // The release controller took the order, or a later one lies there. Until then the state is the one from before, and says nothing about going back.
+    // While a release goes on, a later order proves nothing: ours may have been written over before anybody read it.
+    const taken = !!state && (state.asked === id || (!!stand!.ask && stand!.ask.id !== id && !canEnd(state))), has = taken ? hasCalls(state, to.image) : 'not yet', hand = 'The way by hand stands in platform-clusters/by-hand'
+    // As long as the release controller works on it, this record stays open. If it gave up here, nobody would put Git right, and no mended version could start.
+    if (taken && has === 'not yet' && ['back', 'returning', 'returned'].includes(state.step)) {
+      const stopped = state.paused.includes('*'), since: number = stopped ? Date.now() : job.kept?.since ?? Date.now()
+      return { wait: 2, for: stopped ? 'somebody to let the app go on' : `the calls to move${Date.now() - since > 15 * 60_000 ? `, for more than 15 minutes now. ${hand}` : ''}`, keep: { ...job.kept, since } }
+    }
+    if (has === 'not yet') return late(job, 15, 'the calls to move', new End('failed', `The calls did not go back in 15 minutes. ${hand}`), 2)
+    job.say('pave-releases', 'calls-went-back', { from, to: to.version, ...(has === 'late' ? { text: `${mayStill(state!)}. A mended version can start now` } : {}) })
     return { done: {} }
   }
   const git: Handler = async job => {
-    const { from, to } = job.input, turn = await bring(pave.github, job, await goBack(pave, job.row.app!, to, [`${full(await pave.org(), job.row.person)} took ${job.row.app} back from ${from} to ${to.version}. Why stands in the run record.`]))
-    if ('done' in turn) job.say('pave', 'git-names-it', turn.done)
+    const { from, to } = job.input, turn = await bring(pave.github, job, await goBack(pave, job.row.app!, { from, to }, [`${full(await pave.org(), job.row.person)} took ${job.row.app} back from ${from} to ${to.version}. Why stands in the run record.`]))
+    // A mended version may have come in meanwhile. That one stays, and starts when this way back has ended.
+    const names = 'done' in turn ? (await pave.cell(job.row.app!, 'production', true))?.version : undefined
+    if ('done' in turn) job.say('pave', 'git-names-it', { ...turn.done, ...(names && names !== to.version ? { other: names } : {}) })
     return turn
   }
   /** The older version is Latest again, and the page of the newer one says when. The reason stays in the record. */

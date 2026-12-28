@@ -21,7 +21,7 @@ const CALLS: Record<string, (data: Data) => string> = {
   latest: ({ version }) => `${version} has every call for good`,
   silent: () => 'nobody calls it now, so nothing can be compared yet',
   // Where the calls go, and why, stands in the line that ends the release.
-  back: ({ version }) => `no call goes to ${version} any more`, returning: () => 'every call goes back to the version before', returned: () => 'every call is back at the version before', retired: () => 'nothing of it runs any more',
+  back: ({ version }) => `every call leaves ${version}`, returning: () => 'every call goes back to the version before', returned: () => 'every call is back at the version before', retired: () => 'nothing of it runs any more',
 }
 
 export const SAYS: Record<string, Say> = {
@@ -51,8 +51,8 @@ export const SAYS: Record<string, Say> = {
   calls: data => { const says = CALLS[data.step]?.(data) ?? data.text; return says && data.since ? `${says}, since ${moment(data.since)}` : says },
   latest: ({ version, reach }) => `${version} is Latest${reach ? `. ${large(reach)}` : ''}`,
   ordered: ({ do: what }) => ({ rollback: 'the release controller has the order to go back', 'go-on': 'the release controller has the order to go on' } as Data)[what] ?? 'the order is given',
-  'calls-went-back': ({ to }) => `every call goes to ${to} again`,
-  'git-names-it': () => 'Git names it too',
+  'calls-went-back': ({ to, text }) => text ?? `every call goes to ${to} again`,
+  'git-names-it': ({ other }) => (other ? `Git names ${other} already, and that one stays` : 'Git names it too'),
   'stays-stopped': ({ environment }) => `it stays stopped in ${environment}`,
   'goes-on': ({ environment }) => `it goes on in ${environment}`,
   // a version of one of our own tools

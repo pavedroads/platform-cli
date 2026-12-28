@@ -1,7 +1,8 @@
 // The team hears it at once when its app goes live, goes back, is refused, stops or goes on: a comment on the pull request that brought the version there, and a line on the page of the version.
 // Strangers read both. So a typed reason stays in the run record, and an invented person is named without an at sign. Whoever plays them is a real person, and gets one.
 import { isRobot } from '@pavedroads/company-specs/words'
-import { former } from '../cells/cells.ts'
+import { former, type Went } from '../cells/cells.ts'
+import { mayStill } from '../releases/releases.ts'
 import { pullsOf } from './changes.ts'
 import { teamCost } from './costs.ts'
 import { versions } from './image.ts'
@@ -27,8 +28,8 @@ const time = london({ hour: '2-digit', minute: '2-digit' }), day = london({ day:
 const REASON = 'the reason stands in the run record, not here'
 /** Who did it. When nobody knows whose key it was, Pave wrote the record in its own name. Never with an at sign: that stands in the last line only. */
 const whoOf = (org: Org, person: string): string => (person === 'pave' ? 'Somebody' : full(org, person))
-/** What the record of a release says once a person took its version back. Why they did stands in their own record. */
-export const tookBack = (org: Org, { person, record }: Pick<Row, 'person' | 'record'>, to: string): string => `${whoOf(org, person)} took it back to ${to}. Why stands in ${record}`
+/** What the record of a release says once a person took its version back. Why they did stands in their own record. Without one it was the emergency key, and Git was right again before Pave was back. */
+export const tookBack = (org: Org, { person, record }: { person: string; record?: string }, to: string): string => `${whoOf(org, person)} took it back to ${to}${record ? `. Why stands in ${record}` : ' with the emergency key'}`
 
 /** Leila Haddad, or "Sofia Marques (played by @a-real-account)", or a real account by its name, with an at sign only when it has a place in this team. Each account gets one at sign: a second one would call the same person again. */
 export function people(org: Org, team: string | undefined, names: string[]): string {
@@ -77,14 +78,14 @@ export async function tell(pave: Pave, job: Job, about: () => Promise<Word>): Pr
 }
 
 const toProduction = / to production$/
-const wentBackLine = (to: string): string => `Every customer has ${to} again. Why, and what to do`
+/** It stands on the page of the version for good, so it says nothing that can change. */
+const wentBackLine = (to: string): string => `Production went back to ${to}. Why, and what to do`
 const mend = (from: string): string => `look at what ${from} changed, mend it, and merge. The data stays as it is`
 
 /** A release did worse than the version before, and every call went back by itself. */
-export const tellBack = (pave: Pave, job: Job, version: string, to: string, since: string, says = ''): Promise<void> => tell(pave, job, async () => ({
-  title: `${job.row.app} went back to ${to}, by itself`, what: `every call goes to ${to} again, since ${time(since)}. ${version} gets none`,
-  why: /because (.+?)(?: \(v[\d.]+\))?$/.exec(says)?.[1] ?? `${version} did worse than ${to}`, now: `${to} in production`, todo: mend(version),
-  pull: { record: job.record, title: toProduction }, page: { version, line: wentBackLine(to) }, data: { version, runs: to },
+export const tellBack = (pave: Pave, job: Job, { from, to, why, at }: Went, doubt?: string): Promise<void> => tell(pave, job, async () => ({
+  title: `${job.row.app} went back to ${to}, by itself`, what: doubt ? `every call goes back to ${to}, since ${time(at)}. ${doubt}` : `every call goes to ${to} again, since ${time(at)}. ${from} gets none`, why, now: `${to} in production${doubt ? ', as soon as it is up again' : ''}`, todo: mend(from),
+  pull: { record: job.record, title: toProduction }, page: { version: from, line: wentBackLine(to) }, data: { version: from, runs: to },
 }))
 
 /** A whole day went by, and too few called the new version to compare it. Only an approver can let it go on, so each of them hears it, once in each step. */
@@ -123,14 +124,15 @@ export function tellSteps(pave: Pave): Record<string, Handler> {
     }
   }
   /** Who did it and when. With the emergency key Pave only hears of it afterwards. */
-  const doer = async (job: Job): Promise<{ who: string; at: string | undefined; security: boolean }> => {
-    const [first] = await pave.records.entries(job.record), { key, security } = first?.data ?? {}, { person } = job.row
-    return { who: `${whoOf(await pave.org(), person)}${key ? ', with the emergency key,' : ''}`, at: key, security: security === true }
+  const doer = async (job: Job): Promise<{ who: string; at: string; security: boolean }> => {
+    const [first] = await pave.records.entries(job.record), { key, security } = first?.data ?? {}, { person, asked_at: asked } = job.row
+    return { who: `${whoOf(await pave.org(), person)}${key ? ', with the emergency key,' : ''}`, at: key ?? asked.toISOString(), security: security === true }
   }
   const byHand = async (job: Job): Promise<Word> => {
-    const { who, at } = await doer(job), { from, to } = job.input, app = job.row.app!, [brought] = await pave.records.sql<{ record: string }[]>`select r.record from records r join entries e on e.record = r.record and e.n = 1 where r.ask = 'release' and r.app = ${app} and e.data->>'version' = ${from} order by r.asked_at desc limit 1`
+    const { who, at } = await doer(job), { from, to } = job.input, app = job.row.app!, state = (await pave.maps.read(app, 'production'))?.state, stopped = state?.paused.includes('*'), doubt = state && mayStill(state), [brought] = await pave.records.sql<{ record: string }[]>`select r.record from records r join entries e on e.record = r.record and e.n = 1 where r.ask = 'release' and r.app = ${app} and e.data->>'version' = ${from} order by r.asked_at desc limit 1`
     return {
-      title: `${app} went back to ${to.version}`, what: `${who} took it back at ${time(at)}. Every call goes to ${to.version} again`, why: REASON, now: `${to.version} in production`, todo: mend(from),
+      title: `${app} went back to ${to.version}`, what: `${who} took it back at ${time(at)}. ${stopped ? `The app is stopped, and goes on with ${to.version}` : doubt ?? `Every call goes to ${to.version} again`}`, why: REASON,
+      now: stopped ? `nothing of ${app}` : `${to.version} in production${doubt ? ', as soon as it is up again' : ''}`, todo: mend(from),
       pull: { record: brought?.record ?? job.record, title: toProduction }, page: { version: from, line: wentBackLine(to.version) }, data: { version: from, runs: to.version },
     }
   }

@@ -4,6 +4,7 @@ import { parse } from 'yaml'
 import type { Cell } from '../cells/cells.ts'
 import { isApp, newRepository, onGitHub } from './apps.ts'
 import { callsOf as callsOfBoth } from '../releases/facts.ts'
+import { stillNamed } from '../releases/releases.ts'
 import { alarmsKept, alarmsOf } from './alarms.ts'
 import { teamOf } from './calls.ts'
 import { changesOf, names } from './changed.ts'
@@ -152,8 +153,11 @@ const yesOf = (org: Org, row: Row, entries: Entry[]): { asked: string; agreed?: 
   const yes = entries.find(entry => entry.what === 'agreed')
   return { asked: full(org, row.person), ...(yes ? { agreed: full(org, yes.who), ...(yes.data.note ? { note: yes.data.note } : {}) } : {}) }
 }
-/** Taken back: when, by whom, and with which record. By itself: by Pave. */
-const backOf = (org: Org, at: string, row: Row, record = row.record): object => ({ at, by: row.ask === 'rollback' ? full(org, row.person) : 'Pave', record, ...(/INC-\d+/.test(row.reason ?? '') ? { incident: /INC-\d+/.exec(row.reason!)![0] } : {}) })
+/** Taken back: when, by whom, and with which record. By itself: by Pave. The record of a release can name the one of whoever did it, or only the person. */
+async function backOf(pave: Pave, org: Org, at: string, row: Row, { record, person }: { record?: string; person?: string } = {}): Promise<object> {
+  const theirs = record && record !== row.record ? await pave.records.row(record) ?? row : row, [incident] = /INC-\d+/.exec(theirs.reason ?? '') ?? []
+  return { at, by: person ? full(org, person) : theirs.ask === 'rollback' ? full(org, theirs.person) : 'Pave', record: theirs.record, ...(incident ? { incident } : {}) }
+}
 /** What changed last in the place where people meet it. A release counts from the minute in which its version goes there, not from its end an hour later. Before production it is the newest version in staging or development. */
 async function lastOf(pave: Pave, app: string, live: boolean): Promise<Row & { happened?: Date; brought?: string } | undefined> {
   const [last] = await pave.records.sql<(Row & { happened?: Date; brought?: string })[]>`select r.*, e.at as happened, e.data->>'version' as brought from records r
@@ -166,7 +170,7 @@ async function changeOf(pave: Pave, org: Org, row: Row & { happened?: Date; brou
   const entries = await pave.records.entries(row.record), first = entries[0]!.data, back = entries.find(entry => ['gone-back', 'calls-went-back'].includes(entry.what))
   return {
     ...(first.version ?? first.from ?? row.brought ? { version: first.version ?? first.from ?? row.brought } : {}), at: ((row.ask === 'image' ? row.happened : row.ended_at ?? row.happened) ?? row.asked_at).toISOString(), record: row.record, ...yesOf(org, row, entries),
-    ...(back ? { back: backOf(org, back.data.since ?? back.at, row, back.data.record) } : {}),
+    ...(back ? { back: await backOf(pave, org, back.data.since ?? back.at, row, back.data) } : {}),
   }
 }
 
@@ -179,9 +183,9 @@ async function asksForYes(pave: Pave, record: string, entries: Entry[]): Promise
 const sentence = (waits?: { step: string; for: string; failing?: true }): string => (waits?.step === 'calls' && !waits.failing && waits.for !== 'OpenRiti' ? waits.for : `Waits for ${waits?.for || 'Pave'}`)
 
 /** The calls went back, and the ask is still open until Git names the old version again. Why it happened comes first, and not only the check that Git waits for. */
-function wentBack({ state, says }: Stand, version: string): string | undefined {
-  const [, why, which] = /^every call goes back to \S+, because (.+) \((v[\d.]+)\)$/.exec(says?.text ?? '') ?? []
-  return state?.held && state.main && which === version ? `${version} went back, because ${why}. Git gets ${state.main.version} again now` : undefined
+function wentBack({ state, wish }: Stand, version: string): string | undefined {
+  const went = state?.went
+  return went?.from === version && stillNamed(state!, wish.release) ? `${version} went back, because ${went.why}. Git gets ${went.to} again now` : undefined
 }
 
 /** "v1.1.0 gets 10 of 100 calls since 05:53. It failed 0 of 46 calls, and v1.0.0 0 of 404. 50 of 100 from 06:03 on at the earliest, if it does no worse than v1.0.0". Both are counted by the question with which the release controller judges them. */
@@ -203,15 +207,16 @@ async function releases({ pave, org, params }: Call): Promise<Answer> {
   const told = await Promise.all(rows.map(async row => ({ row, entries: await pave.records.entries(row.record) }))), byVersion = (version: string) => told.find(({ entries, row }) => entries[0]!.data.version === version && row.state !== 'refused')
   const out = all.filter(one => !one.draft), stand = tool ? undefined : await pave.maps.read(app, 'production'), live = stand?.state, shares = sharesOf(stand), latest = tool ? newest(all)?.version : latestOf(live), next = all.filter(one => one.draft).sort((a, b) => (a.image === undefined ? 1 : 0) - (b.image === undefined ? 1 : 0))[0], staging = tool ? undefined : await pave.cell(app, 'staging')
   // Somebody went back by hand: that stands in a record of its own, also when the release had ended long before.
-  const byHand = await pave.records.sql<(Row & { at: Date; version: string })[]>`select r.*, e.at, e.data->>'from' as version from records r join entries e using (record) where r.app = ${app} and r.ask = 'rollback' and e.what = 'calls-went-back' order by e.at`
+  const byHand = await pave.records.sql<(Row & { at: Date; version: string })[]>`select r.*, coalesce((e.data->>'key')::timestamptz, e.at) as at, e.data->>'from' as version from records r join entries e using (record)
+    where r.app = ${app} and r.ask = 'rollback' and (e.what = 'calls-went-back' or (e.n = 1 and e.data->>'key' is not null)) order by at`
   const label = (version: string) => (/\.0\.0$/.test(version) ? 'major' : /\.0$/.test(version) ? 'minor' : 'patch')
   const older = (from: Draft | undefined, to: string | undefined) => (to && (!from || from.commit) ? changesOf(pave, org, app, from?.commit, to) : []), news = new Map(await Promise.all(out.slice(0, 10).map(async (one, i) => [one.version, await older(out[i + 1], one.commit)] as const)))
-  const show = (one: Draft) => {
+  const show = async (one: Draft) => {
     const had = byVersion(one.version), entries = had?.entries ?? [], row = had?.row, record = one.record ?? row?.record, back = entries.find(entry => entry.what === 'gone-back'), taken = byHand.findLast(back => back.version === one.version)
     return {
       version: one.version, word: one.pre ? 'Pre-release' : latest === one.version ? 'Latest' : 'Older', label: label(one.version), what: one.body.split('\n').find(line => line && !/^(What is new since|Image|Commit|Run record|#)/.test(line))?.replace(/^- /, '').replace(/ \(#\d+(?:;.*)?\)$/, '') ?? '', wrote: names(news.get(one.version) ?? [], 'wrote') || ((entries[0]?.data.wrote ?? []) as string[]).map(one => full(org, one)).join(', '), ...(names(news.get(one.version) ?? [], 'read') ? { read: names(news.get(one.version)!, 'read') } : {}),
       ...(row ? yesOf(org, row, entries) : { asked: '' }), live: one.at ?? '', share: tool ? (latest === one.version ? 100 : 0) : shares.get(one.version) ?? 0, ...(record ? { record } : {}), page: one.page,
-      ...(taken ? { back: backOf(org, taken.at.toISOString(), taken) } : back ? { back: backOf(org, back.data.since ?? back.at, row!, back.data.record) } : {}),
+      ...(taken ? { back: await backOf(pave, org, taken.at.toISOString(), taken) } : back ? { back: await backOf(pave, org, back.data.since ?? back.at, row!, back.data) } : {}),
     }
   }
   const asked = told.find(({ row }) => row.state === 'open'), version = asked?.entries[0]?.data.version ?? next?.version, runs = all.find(one => one.version === latest), commit = asked?.entries[0]?.data.commit ?? next?.commit
@@ -227,7 +232,7 @@ async function releases({ pave, org, params }: Call): Promise<Answer> {
     const tried = told.find(({ entries }) => entries[0]!.data.version === version && entries[0]!.data.commit === commit)
     return tried ? `${tried.entries.at(-1)!.data.text ?? tried.row.state} (${tried.row.record})` : 'Nobody has asked for it yet'
   }
-  return { body: { asOf: now(), versions: out.map(show), ...(version ? { next: {
+  return { body: { asOf: now(), versions: await Promise.all(out.map(show)), ...(version ? { next: {
     version, label: label(version), changes: live?.main && !runs ? [] : await older(runs, commit), says: !asked ? await waits() : stand && wentBack(stand, version) || (stand && step?.step === 'calls' && !step.failing && stand.state?.next?.version === version ? await howItGoes(pave, stand, sentence(step)) : sentence(step)),
     ...(asked ? { record: asked.row.record, ...(await asksForYes(pave, asked.row.record, asked.entries) ? { yes: pave.approvalPage(asked.row.record) } : {}) } : {}), team,
   } } : {}) } }

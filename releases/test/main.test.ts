@@ -53,8 +53,8 @@ test('One person goes back in the middle of a release, and is heard once', async
   const state: State = { ...running(old), next: frozen(cell), step: 'ten', share: 10, workers: 'one', since: new Date().toISOString() }
   world.put(cell, { state: JSON.stringify(state), ask: JSON.stringify({ id: 'a1', do: 'rollback', by: 'yuki-tanaka' }) })
   await world.until('it goes back', () => world.state('refunds').step === 'back')
-  const { share, held, refused, asked, since } = world.state('refunds')
-  equal(share, 0); equal(held, true); equal(refused.at(-1), frozen(cell).id); equal(asked, 'a1')
+  const { share, left, refused, asked, since } = world.state('refunds')
+  equal(share, 0); equal(left, frozen(cell).version); equal(refused.at(-1), frozen(cell).id); equal(asked, 'a1')
   await new Promise(done => setTimeout(done, 300))
   equal(world.state('refunds').since, since)
   match(world.says('refunds'), /every call goes back to .*, because a person asked for it/)      // the same ask is not heard a second time, so this is still the last word
@@ -93,8 +93,8 @@ test('Yuki went back with the emergency key while Pave was off: Pave takes it ov
   equal(world.state('refunds').step, 'latest')                                // it is not done yet
   world.key({ app: 'refunds', do: 'back', who: 'yuki-tanaka', at: hour(1), state: 'back at the version before' })
   await world.until('it is taken over', () => world.state('refunds').step === 'returned')
-  const { share, next, held, refused, asked, since } = world.state('refunds')
-  deepEqual([share, next!.id, held, refused, asked], [100, frozen(old).id, true, [frozen(cell).id], 'a1'])
+  const { share, next, left, refused, asked, since } = world.state('refunds')
+  deepEqual([share, next!.id, left, refused, asked], [100, frozen(old).id, frozen(cell).version, [frozen(cell).id], 'a1'])
   match(world.says('refunds'), /every call went to .* by hand \(yuki-tanaka\)/)
   await new Promise(done => setTimeout(done, 300))
   equal(world.state('refunds').since, since)
@@ -118,6 +118,54 @@ test('A use of the emergency key counts once: what was stopped starts again when
   await new Promise(done => setTimeout(done, 300))
   deepEqual([world.state('refunds').paused, world.state('ledger').paused], [[], ['*']])
   equal(world.state('payouts').step, 'latest')                                // that use is older than its last release
+})
+
+test('Yuki went back with the emergency key and then stopped the app, all while Pave was off: when it goes on, no call goes to the version that they had left', async t => {
+  const world = await start(t), old = refunds({}, '1'), cell = refunds({}, '2'), hour = (ago: number) => new Date(Date.now() - ago * 3600_000).toISOString()
+  const back = { app: 'refunds', do: 'back', who: 'yuki-tanaka', at: hour(1.5), state: 'back at the version before' }, stop = { app: 'refunds', do: 'stop', who: 'chloe-dubois', at: hour(1), state: 'stopped. Its data stays' }
+  world.key({ ...back, at: hour(3) }, { ...stop, at: hour(1.8), state: 'left to a newer touch' }, back, stop)
+  world.put(cell, { state: JSON.stringify({ ...running(cell), healthy: [frozen(cell), frozen(old)], since: hour(2) }) })
+  await world.until('both are taken over', () => world.state('refunds').paused.includes('*'))
+  const { step, next, left, uses, since } = world.state('refunds')
+  deepEqual([step, next!.id, left, uses], ['returned', frozen(old).id, frozen(cell).version, [{ do: 'back', who: 'yuki-tanaka', at: back.at }, { do: 'stop', who: 'chloe-dubois', at: stop.at }]])
+  await new Promise(done => setTimeout(done, 300))
+  deepEqual([world.state('refunds').since, world.state('refunds').uses.length], [since, 2])
+  world.put(cell, { ask: JSON.stringify({ id: 'r1', do: 'resume', by: 'chloe-dubois' }) })
+  await world.until('it goes on', () => world.state('refunds').asked === 'r1')
+  deepEqual([world.state('refunds').paused, world.state('refunds').next!.id, world.state('refunds').share], [[], frozen(old).id, 100])
+  await world.until('what is over is forgotten', () => world.state('refunds').uses.length === 1)
+  equal(world.state('refunds').uses[0]!.do, 'back')                             // Git still names the version that they left
+})
+
+test('Yuki stopped the app with the emergency key, and then went back with it: it runs, and the last word counts', async t => {
+  const world = await start(t), old = refunds({}, '1'), cell = refunds({}, '2'), hour = (ago: number) => new Date(Date.now() - ago * 3600_000).toISOString()
+  world.key({ app: 'refunds', do: 'stop', who: 'yuki-tanaka', at: hour(1.5), state: 'stopped. Its data stays' }, { app: 'refunds', do: 'back', who: 'yuki-tanaka', at: hour(1), state: 'back at the version before' })
+  world.put(cell, { state: JSON.stringify({ ...running(cell), healthy: [frozen(cell), frozen(old)], since: hour(2) }) })
+  await world.until('it is taken over', () => world.state('refunds').step === 'returned')
+  deepEqual([world.state('refunds').paused, world.state('refunds').uses.map(use => use.do)], [[], ['back']])
+})
+
+test('Pave comes back while somebody still turns the emergency key: it waits for the end, and no older use counts after a newer one', async t => {
+  const world = await start(t), old = refunds({}, '1'), cell = refunds({}, '2'), hour = (ago: number) => new Date(Date.now() - ago * 3600_000).toISOString(), more = (ms: number) => new Date(Date.now() - ms).toISOString()
+  const use = (app: string, what: 'back' | 'stop', at: string, state: string) => ({ app, do: what, who: 'yuki-tanaka', at, state }), BACK = 'back at the version before', STOP = 'stopped. Its data stays', WORK = 'at work'
+  const latest = (app: string) => { const [one, before] = [{ ...cell, app }, { ...old, app }]; return [one, { state: JSON.stringify({ ...running(one), healthy: [frozen(one), frozen(before)], since: hour(2) }) }] as const }
+  const last = more(5_000), stops = [use('refunds', 'stop', hour(1), STOP), use('payouts', 'back', hour(1), BACK)]
+  world.key(...stops, use('refunds', 'back', last, WORK), use('payouts', 'stop', last, WORK))
+  for (const app of ['refunds', 'payouts']) world.put(...latest(app))
+  await new Promise(done => setTimeout(done, 300))
+  deepEqual(['refunds', 'payouts'].map(app => [world.state(app).step, world.state(app).paused]), [['latest', []], ['latest', []]], 'the last word is not spoken yet')
+  world.key(...stops, use('refunds', 'back', last, BACK), use('payouts', 'stop', last, STOP))
+  await world.until('both are taken over', () => ['refunds', 'payouts'].every(app => world.state(app).step === 'returned'))
+  await new Promise(done => setTimeout(done, 300))
+  deepEqual(['refunds', 'payouts'].map(app => [world.state(app).paused, world.state(app).uses.map(one => one.do)]), [[[], ['back']], [['*'], ['back', 'stop']]])
+
+  // It goes back already. So the last use changes nothing, and the stop before it has to stay overruled.
+  const [mended, state] = halfway('ledger')
+  world.key(use('ledger', 'stop', more(4_000), STOP), use('ledger', 'back', more(2_000), BACK))
+  world.put(mended, { state: JSON.stringify({ ...state, step: 'back', share: 0, healthy: [state.main!], since: more(20_000), ill: more(20_000) }) })
+  await world.until('it is taken over', () => world.state('ledger').uses.length > 0)
+  await new Promise(done => setTimeout(done, 300))
+  deepEqual([world.state('ledger').paused, world.state('ledger').uses.map(one => one.do)], [[], ['back']])
 })
 
 test('The clusters carry one release at a time: the next one waits, says for whom, and then starts', async t => {

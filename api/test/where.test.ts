@@ -4,6 +4,7 @@ import { parse } from 'yaml'
 import type { State } from '../../cells/cells.ts'
 import { cellOf, cellText, readApp } from '../cell.ts'
 import { Where } from '../where.ts'
+import { wentBack } from './kube.ts'
 import { VERSIONS, appFile } from './company.ts'
 import { world, type World } from './world.ts'
 
@@ -65,18 +66,52 @@ test('A version goes back, by itself or by hand: it says so, and the old one sta
   const { w, look, names, at } = await scene(t)
   await names('production', 'v1.0.0'); w.kube.healthy('refunds', 'production'); await look()
   await names('production', 'v1.1.0'); at('ten', (_, next) => ({ next, share: 10 })); await look()
-  at('back', (_, next) => ({ share: 0, held: true, refused: [next.id] })); await look()
+  at('back', (_, next) => ({ share: 0, left: 'v1.1.0', refused: [next.id] })); await look()
   assert.deepEqual(shown(w, 'production'), ['v1.0.0 success: Live', 'v1.1.0 failure: Went back to v1.0.0', 'v1.0.0 inactive: Its new entry says where it runs'])
   at('latest', { next: null }); await look()
-  await names('production', 'v1.0.0'); at('latest', { held: false, refused: [] }); await look()
+  await names('production', 'v1.0.0'); at('latest', { left: '', refused: [] }); await look()
   assert.equal(shown(w, 'production').length, 3, 'nothing changed, so nothing is told')
 
   await names('production', 'v1.2.0'); w.kube.healthy('refunds', 'production'); await look()
   assert.deepEqual(shown(w, 'production').slice(0, 2), ['v1.2.0 success: Live', 'v1.0.0 inactive: v1.2.0 took its place'])
-  at('returned', state => ({ next: state.healthy[1]!, share: 100, held: true })); await look()
+  at('returned', state => ({ next: state.healthy[1]!, share: 100, left: 'v1.2.0', healthy: [state.healthy[1]!] })); await look()
+  assert.deepEqual(shown(w, 'production').slice(0, 2), ['v1.0.0 success: Live', 'v1.2.0 failure: Went back to v1.0.0'])
+  // Git names it again before the last step is done. Going back goes on all the same.
+  at('moving', { share: 0, left: '' }); await look()
   assert.deepEqual(shown(w, 'production').slice(0, 2), ['v1.0.0 success: Live', 'v1.2.0 failure: Went back to v1.0.0'])
   at('latest', state => ({ main: state.next, next: null })); await look()
   assert.deepEqual(shown(w, 'production').slice(0, 2), ['v1.0.0 success: Live', 'v1.2.0 failure: Went back to v1.0.0'])
+})
+
+test('v1.1.0 went back by itself, and Git names v1.0.0 again while Pave still works on that release: nobody reads that v1.1.0 was agreed to and starts soon', async t => {
+  const { w, look, names, asks, at } = await scene(t)
+  await names('production', 'v1.0.0'); w.kube.healthy('refunds', 'production'); await names('staging', 'v1.1.0')
+  const { record } = await asks('v1.1.0', 'calls'), { pave } = await w.start()
+  await names('production', 'v1.1.0'); at('back', (_, next) => ({ next, share: 0, refused: [next.id], ...wentBack('v1.1.0', 'v1.0.0') })); await look()
+  await pave.steps.go(record, true)
+  assert.ok(w.github.repo('platform-deployments').pulls.some(pull => pull.title === 'Go back to refunds v1.0.0 in production'), 'Pave asks for it')
+  await names('production', 'v1.0.0'); at('latest', { next: null, left: '', refused: [] }); await look()
+  assert.deepEqual([(await pave.records.row(record))!.state, shown(w, 'production')], ['open', ['v1.0.0 success: Live', 'v1.1.0 failure: Went back to v1.0.0', 'v1.0.0 inactive: Its new entry says where it runs']])
+})
+
+test('The good version is not up again, or the doors do not follow yet: nobody reads that it is live', async t => {
+  const { w, look, names, at } = await scene(t), top = async () => { await look(); return shown(w, 'production').find(line => line.startsWith('v1.0.0'))! }, long = new Date(Date.now() - 360_000).toISOString(), now = new Date(Date.now()).toISOString()
+  await names('production', 'v1.0.0'); w.kube.healthy('refunds', 'production'); await look()
+  await names('production', 'v1.1.0')
+  at('back', (_, next) => ({ next, share: 0, refused: [next.id], mainMayHave: 'v1.1.0', ...wentBack('v1.1.0', 'v1.0.0', 'chloe-dubois') }))
+  assert.equal(await top(), 'v1.0.0 in_progress: Comes back')
+  at('back', { ill: long }); assert.equal(await top(), 'v1.0.0 failure: Not healthy')
+  at('latest', { next: null, ill: '' }); assert.equal(await top(), 'v1.0.0 failure: Not healthy', 'v1.1.0 may still answer')
+  at('latest', { mainMayHave: '' }); assert.equal(await top(), 'v1.0.0 success: Live')
+
+  // The same after a release had ended: here the good version is the one beside it.
+  w.kube.healthy('refunds', 'production'); await look()
+  at('returned', state => ({ next: state.healthy[1]!, share: 100, healthy: [state.healthy[1]!], ill: now, ...wentBack('v1.1.0', 'v1.0.0', 'chloe-dubois') }))
+  assert.equal(await top(), 'v1.0.0 in_progress: Comes back')
+  at('returned', { ill: long }); assert.equal(await top(), 'v1.0.0 failure: Not healthy')
+  at('settling', { ill: '' }); assert.equal(await top(), 'v1.0.0 success: Live')
+  at('settling', { ill: now }); assert.equal(await top(), 'v1.0.0 success: Live', 'one bad minute is no news')
+  at('settling', { ill: long }); assert.equal(await top(), 'v1.0.0 failure: Not healthy')
 })
 
 test('Somebody says no, stops the app, or it falls ill: the page never says live when it is not', async t => {
@@ -102,7 +137,7 @@ test('Every answer of GitHub is lost, and Pave starts anew each time: no entry a
   await names('production', 'v1.0.0'); w.kube.healthy('refunds', 'production'); await looks()
   await names('staging', 'v1.1.0'); await asks('v1.1.0', 'production'); await looks()
   assert.deepEqual(shown(w, 'production'), ['v1.1.0 pending: Waits for a yes from Sofia or Yuki', 'v1.0.0 success: Live'])
-  await names('production', 'v1.1.0'); at('back', (_, next) => ({ next, share: 0, held: true, refused: [next.id] })); await looks()
+  await names('production', 'v1.1.0'); at('back', (_, next) => ({ next, share: 0, left: 'v1.1.0', refused: [next.id] })); await looks()
   assert.equal(shown(w, 'production')[0], 'v1.0.0 success: Live')
   assert.ok(shown(w, 'production').includes('v1.1.0 failure: Went back to v1.0.0'))
   for (const one of w.github.repo('product-api-refunds').deployments) assert.equal(new Set(one.statuses.map((status: any) => `${status.state} ${status.description}`)).size, one.statuses.length, `${one.description}: ${JSON.stringify(one.statuses)}`)

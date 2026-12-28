@@ -7,6 +7,7 @@ import { firstState, type Cell, type Release, type State } from '../../cells/cel
 import { statusLines } from '../../command/do/app.ts'
 import { cellNamespace } from '../../cells/names.ts'
 import { ask, elsewhere, production, type Calls, type Facts } from '../../releases/releases.ts'
+import { factsOf } from '../../releases/test/facts-of.ts'
 import { cellOf, cellText, readApp } from '../cell.ts'
 import { nameOf } from '../maps.ts'
 import { clock, runsNow } from '../stands.ts'
@@ -43,7 +44,7 @@ async function scene(t: TestContext, environment: 'production' | 'staging' = 'pr
     /** The controller looks `minutes` later, and finds this. What it found before stays true. */
     look: (more: Partial<Facts> = {}, minutes = 0) => {
       now += Math.max(5000, minutes * MINUTE); facts = { ...facts, ...more }
-      const wish: Release = JSON.parse(map().wish!).release, all: Facts = { now: new Date(now), figures: true, engine: true, mainReady: true, nextReady: true, shared: true, runs: {}, before: [], calls: WELL, ...facts }
+      const wish: Release = JSON.parse(map().wish!).release, all = factsOf(state, new Date(now), { calls: WELL, ...facts })
       it.keep((environment === 'production' ? production : elsewhere)(state, wish, all))
     },
     asks: (what: 'rollback' | 'pause' | 'resume' | 'retire', part?: string) => { now += 5000; it.keep(ask(state, { id: `R-${now}`, do: what, by: 'chloe-dubois', ...(part ? { part } : {}) }, { now: new Date(now) } as Facts)) },
@@ -102,7 +103,9 @@ test('Every step of a release: who has the calls, how each version is, and what 
   const over = ['v1.1.0 100 well', 'v1.1.0 healthy'] as const
   for (const step of ['all', 'settling', 'moving']) {
     await row(step, [over[0]], over[0], [over[1]], TAB(100, 0))
-    s.look({}, 1); s.look({}, step === 'all' ? 31 : 0)
+    s.look({}, 1)
+    if (step === 'moving') await row(step, [over[0]], over[0], [over[1]], TAB(100, 0))        // the second line stays for one more minute, and nobody reads anything new
+    s.look({}, { all: 31, moving: 1 }[step] ?? 0)
   }
   s.w.github.repo('product-api-refunds').releases[0]!.prerelease = false
   await row('latest', [over[0]], over[0], [over[1]], 'v1.1.0 Latest 100, v1.0.0 Older 0')
@@ -113,14 +116,16 @@ test('Every step of a release: who has the calls, how each version is, and what 
 test('Every step of going back: who has the calls, and what was taken back', async t => {
   const s = await scene(t), step = () => JSON.parse(s.w.kube.maps.get(nameOf('refunds', 'production'))!.data.state!).step as string
   const row = async (what: string, app: string[], team: string, status: string[], releases: string) => assert.deepEqual({ step: step(), ...await s.read() }, { step: what, app, team, status, releases }, what)
-  const latest = (version: Cell) => { s.wish(version); for (const minutes of [0, 0, 0, 11, 0, 11, 0, 11, 0, 31, 0, 0, 0, 0]) s.look({}, minutes); assert.equal(step(), 'latest') }
+  const latest = (version: Cell) => { s.wish(version); for (const minutes of [0, 0, 0, 11, 0, 11, 0, 11, 0, 31, 0, 0, 0, 1, 0]) s.look({}, minutes); assert.equal(step(), 'latest') }
   latest(s.v100)
 
   // By itself. The sentence of the controller names the reason, and stays until Git names v1.0.0 again.
   s.wish(s.v110); s.look(); s.look(); s.look(); s.look({ calls: WORSE }, 1)
   const why = 'every call goes back to v1.0.0, because api failed 6 of 150 calls, and the old one 2 of 1350 (v1.1.0)', gone = [`v1.0.0 100 well "${why}"`, `v1.0.0 healthy. E${why.slice(1)}`] as const
   await row('back', [gone[0]], gone[0], [gone[1]], TAB(0, 100))
-  s.look({ calls: WELL }); s.look()
+  s.look({ calls: WELL })
+  await row('back', [gone[0]], gone[0], [gone[1]], TAB(0, 100))
+  s.look({}, 1)
   await row('latest', [gone[0]], gone[0], [gone[1]], TAB(0, 100))
   s.wish(s.v100); s.look()
   await row('latest', ['v1.0.0 100 well'], 'v1.0.0 100 well', ['v1.0.0 healthy'], TAB(0, 100))
@@ -134,9 +139,9 @@ test('Every step of going back: who has the calls, and what was taken back', asy
   const person = 'every call goes back to v1.0.0, because a person asked for it (v1.1.0)'
   await row('back', [`v1.0.0 100 well "${person}"`], `v1.0.0 100 well "${person}"`, [`v1.0.0 healthy. E${person.slice(1)}`], TAB(0, 100))
   s.look({ shared: false }, 6)
-  const stuck = 'every call should be with v1.0.0, and its programs or its doors do not follow'
+  const stuck = 'every call should be with v1.0.0, and the doors do not follow'
   await row('back', [`v1.0.0 100 ILL "${stuck}"`], `v1.0.0 100 ILL "${stuck}"`, [`v1.0.0 not healthy. E${stuck.slice(1)}`], TAB(0, 100))
-  s.look({ shared: true }); s.wish(s.v100); s.look()
+  s.look({ shared: true }); s.look({}, 1); s.wish(s.v100); s.look()
 
   // Hours after the release had ended. The handbook sends whoever is on call to exactly these pages.
   latest(s.v110); s.w.github.repo('product-api-refunds').releases[0]!.prerelease = false
@@ -145,10 +150,15 @@ test('Every step of going back: who has the calls, and what was taken back', asy
   await row('returning', ['v1.1.0 100', `v1.0.0 0 "${begins}"`], `v1.1.0 100 "${begins}"`, ['v1.1.0 has every call', `${begins}, 0 of 100 calls`], 'v1.1.0 Latest 100, v1.0.0 Older 0')
   s.look(); s.look()
   const again = 'every call goes to v1.0.0 again, and v1.1.0 was taken back', back = [`v1.0.0 100 well "${again}"`, `v1.0.0 healthy. E${again.slice(1)}`] as const
+  // Until the doors follow, v1.1.0 still answers.
+  const now = 'every call goes back to v1.0.0 now'
+  await row('returned', [`v1.0.0 100 "${now}"`], `v1.0.0 100 "${now}"`, [now], 'v1.1.0 Older 0, v1.0.0 Latest 100')
+  s.look()
   for (const what of ['returned', 'settling', 'moving']) {
     await row(what, [back[0]], back[0], [back[1]], 'v1.1.0 Older 0, v1.0.0 Latest 100')
     s.look({}, 2)
   }
+  s.look({}, 1)                                                                  // the minute in which the second line empties
   await row('latest', ['v1.0.0 100 well "v1.1.0 was taken back"'], 'v1.0.0 100 well "v1.1.0 was taken back"', ['v1.0.0 healthy. v1.1.0 was taken back'], 'v1.1.0 Older 0, v1.0.0 Latest 100')
   s.wish(s.v100); s.look()
   await row('latest', ['v1.0.0 100 well'], 'v1.0.0 100 well', ['v1.0.0 healthy'], 'v1.1.0 Older 0, v1.0.0 Latest 100')
@@ -159,6 +169,66 @@ test('Every step of going back: who has the calls, and what was taken back', asy
   await row('latest', ['v1.0.0 100 well waits for somebody to let api go on'], 'v1.0.0 100 well waits for somebody to let api go on', ['v1.0.0 healthy, waits for somebody to let api go on'], 'v1.1.0 Older 0, v1.0.0 Latest 100')
   s.asks('retire')
   await row('retired', ['v1.0.0 0 "the app is closed and stopped, and its data is kept (chloe-dubois)"'], 'v1.0.0 0 "the app is closed and stopped, and its data is kept (chloe-dubois)"', ['v1.0.0: the app is closed and stopped, and its data is kept (chloe-dubois), 0 of 100 calls'], 'v1.1.0 Older 0, v1.0.0 Latest 0')
+})
+
+test('At the end of a release somebody goes back, and the old version does not come up again in the first line: no page says in between that it is well', async t => {
+  const s = await scene(t)
+  s.wish(s.v100); for (const minutes of [0, 0, 11, 0]) s.look({}, minutes)
+  const step = () => JSON.parse(s.w.kube.maps.get(nameOf('refunds', 'production'))!.data.state!).step as string
+  s.wish(s.v110); while (step() !== 'settling') s.look({}, 4)
+  s.asks('rollback'); s.look({ mainReady: false })
+  const read = async () => (await s.read()).app.map(line => line.replace(/ "(.*)"$/, ' | $1')), story: string[] = []
+  for (let i = 0; i < 28; i++) { const now = (await read()).join(' + '); if (story.at(-1) !== now) story.push(now); s.look({}, 0.5) }
+  assert.deepEqual(story, [
+    'v1.0.0 100 | every call goes back to v1.0.0, because a person asked for it (v1.1.0)',
+    'v1.0.0 100 ILL | v1.0.0 does not come up again, so v1.1.0 may still answer',
+    'v1.0.0 100 ILL | v1.0.0 does not come up again, so v1.1.0 may still answer. A mended version can start now',
+  ])
+  // Git names v1.0.0 again. Who may still answer stands there as long as it is so.
+  s.wish(s.v100); s.look()
+  assert.deepEqual(await read(), ['v1.0.0 100 ILL | v1.0.0 is not up again yet, so v1.1.0 may still answer'])
+  s.look({ mainReady: true })
+  assert.match((await read())[0]!, /^v1\.0\.0 100 well/)
+})
+
+test('The good version is not up again, and v1.2.0 starts beside it, or no figures arrive: every page says who may still answer', async t => {
+  const s = await scene(t), v120 = { ...s.v110, version: 'v1.2.0', image: `sha256:${'c'.repeat(64)}` }, doubt = 'v1.0.0 is not up again yet, so v1.1.0 may still answer'
+  s.wish(s.v100); for (const minutes of [0, 0, 11, 0]) s.look({}, minutes)
+  const step = () => JSON.parse(s.w.kube.maps.get(nameOf('refunds', 'production'))!.data.state!).step as string, app = async () => [step(), (await s.read()).app[0]]
+  s.wish(s.v110); while (step() !== 'settling') s.look({}, 4)
+  s.asks('rollback'); s.look({ mainReady: false }); while (step() !== 'latest') s.look({}, 1)
+  s.wish(v120); for (const [more, wanted] of [[{ nextReady: false }, 'starting'], [{ nextReady: true }, 'ten'], [{ figures: false }, 'silent']] as const) {
+    while (step() !== wanted) s.look(more, 0.2)
+    assert.deepEqual(await app(), [wanted, `v1.0.0 ${wanted === 'ten' ? 90 : 100} ILL "${doubt}"`])
+  }
+  s.look({ mainReady: true })
+  assert.deepEqual(await app(), ['silent', 'v1.0.0 100 well'])
+})
+
+test('Somebody goes back after a release, and the first line does not change to the good version: it has every call and is well, and after ten minutes the page says what is held up', async t => {
+  const s = await scene(t), step = () => JSON.parse(s.w.kube.maps.get(nameOf('refunds', 'production'))!.data.state!).step as string
+  for (const version of [s.v100, s.v110]) { s.wish(version); for (const minutes of [0, 0, 0, 11, 0, 11, 0, 11, 0, 31, 0, 0, 0, 1, 0]) s.look({}, minutes) }
+  s.asks('rollback'); while (step() !== 'settling') s.look({ mainReady: false }, 0.2)
+  assert.deepEqual((await s.read()).app, ['v1.0.0 100 well "every call goes to v1.0.0 again, and v1.1.0 was taken back"'])
+  s.look(); s.look({}, 11)
+  assert.deepEqual((await s.read()).app, ['v1.0.0 100 well "v1.0.0 has every call, and the old copies do not change to it. No other version can start until they do"'])
+  s.look({ nextReady: false }); while (step() !== 'moving') s.look({}, 1)
+  assert.deepEqual((await s.read()).app, ['v1.0.0 100 ILL "v1.0.0 is not up again yet, so v1.1.0 may still answer"'])
+  while (step() !== 'latest') s.look({}, 1)
+  const may = 'v1.0.0 is not up again yet, so v1.1.0 may still answer'
+  assert.deepEqual((await s.read()).app, [`v1.0.0 100 ILL "${may}. A mended version can start now"`])
+})
+
+test('Somebody goes back after a release, and the doors do not follow: after five minutes the page says so, because the other version still answers', async t => {
+  const s = await scene(t)
+  for (const version of [s.v100, s.v110]) { s.wish(version); for (const minutes of [0, 0, 0, 11, 0, 11, 0, 11, 0, 31, 0, 0, 0, 1, 0]) s.look({}, minutes) }
+  s.asks('rollback'); s.look(); s.look(); s.look({ shared: false })
+  const read = async () => (await s.read()).app, again = 'every call goes to v1.0.0 again, and v1.1.0 was taken back'
+  assert.deepEqual(await read(), ['v1.0.0 100 "every call goes back to v1.0.0 now"'])
+  s.look({}, 6)
+  assert.deepEqual(await read(), ['v1.0.0 100 ILL "every call should be with v1.0.0, and the doors do not follow"'])
+  s.look({ shared: true })
+  assert.deepEqual(await read(), [`v1.0.0 100 well "${again}"`])
 })
 
 test('In staging a version that starts is not ill, and one that fell is', async t => {
@@ -240,8 +310,8 @@ test('How a release goes: since when it has its calls, how both versions do, and
   assert.equal(await next(), `v1.1.0 gets every call since ${at(0)}. Latest from ${at(30)} on at the earliest, if it does no worse than v1.0.0`, 'without the store of figures only the numbers are missing')
   s.look({}, 25.8)
   assert.equal(state().step, 'all')
-  s.look({}, 0.3); for (let looks = 0; looks < 5 && state().step !== 'latest'; looks++) s.look()
-  assert.equal(state().step, 'latest', 'half an hour after it got every call, and a few looks')
+  s.look({}, 0.3); for (let looks = 0; looks < 5 && state().step !== 'latest'; looks++) s.look({}, 0.5)
+  assert.equal(state().step, 'latest', 'half an hour after it got every call, a few looks, and the minute in which the second line empties')
 })
 
 test('An old version that lost its last copy during a release is ill, and one that is counted is not', () => {

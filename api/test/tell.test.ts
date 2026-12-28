@@ -8,6 +8,7 @@ import type { Program } from '../program.ts'
 import { orgOf } from '../rights.ts'
 import { people } from '../tell.ts'
 import { ORG, VERSIONS, appFile } from './company.ts'
+import { wentBack } from './kube.ts'
 import { world, type World } from './world.ts'
 
 /** A merged pull request, and what our check on GitHub said about it. */
@@ -62,7 +63,7 @@ test('v1.1.0 comes back at night: Chloe takes refunds back at 03:12, and whoever
 
   const { body: { record } } = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/refunds/rollback', { reason: 'INC-209' })
   // GitHub works slowly on this night: Git does not name the old version yet, and everybody has heard already.
-  w.kube.state('refunds', 'production', state => ({ step: 'returned', share: 100, next: state.healthy[1], held: true, asked: w.kube.order('refunds', 'production').id }))
+  w.kube.state('refunds', 'production', state => ({ step: 'returned', share: 100, next: state.healthy[1], healthy: [state.healthy[1]!], ...wentBack('v1.1.0', 'v1.0.0', 'chloe-dubois'), asked: w.kube.order('refunds', 'production').id }))
   await w.until('they hear it', async () => (await s.told(record))[0])
   assert.equal(parse(w.github.file('platform-deployments', 'apps/refunds/production.yaml')!).version, 'v1.1.0', 'Git comes after them')
   const comments = s.said('Release refunds v1.1.0 to production')
@@ -70,7 +71,7 @@ test('v1.1.0 comes back at night: Chloe takes refunds back at 03:12, and whoever
   assert.match(comments[1]!, /^\*\*refunds went back to v1\.0\.0\*\*\n\n- What: Chloe Dubois took it back at \d\d:\d\d\. Every call goes to v1\.0\.0 again\n- Why: the reason stands in the run record, not here\n- Runs now: v1\.0\.0 in production\n- To do: look at what v1\.1\.0 changed/)
   assert.match(comments[1]!, new RegExp(`For Checkout: Leila Haddad, @a-real-account, Owen Price, Sofia Marques \\(played by a-real-account\\) and Chloe Dubois\\. All of it stands in the run record \\[${record}\\]`))
   await s.ends(record)
-  assert.match(s.page().body, new RegExp(`^Every customer has v1\\.0\\.0 again\\. Why, and what to do: ${LINK(record)}\nWent back: \\d\\d:\\d\\d, ${record}$`, 'm'), 'the build reads the second line, and writes it into the next notes')
+  assert.match(s.page().body, new RegExp(`^Production went back to v1\\.0\\.0\\. Why, and what to do: ${LINK(record)}\nWent back: \\d\\d:\\d\\d, ${record}$`, 'm'), 'the build reads the second line, and writes it into the next notes')
   assert.equal(s.page().prerelease, true)
   const [told] = await s.told(record), [request, page] = told!.data.where, { number } = w.github.repo('platform-deployments').pulls.find(pull => pull.title === 'Release refunds v1.1.0 to production')!
   assert.deepEqual([told!.data.says, request, told!.data.who], ['Checkout was told', `https://github.com/pavedroads/platform-deployments/pull/${number}`, ['leila-haddad', 'a-real-account', 'owen-price', 'sofia-marques', 'chloe-dubois']])
@@ -118,7 +119,7 @@ test('GitHub does not say who read a change: nobody is named as its reader, and 
 test('v1.1.0 does worse and goes back by itself: the team reads what was measured, before Git is put right', async t => {
   const s = await scene(t, 'refunds', 'checkout', 'sofia-marques'), { w } = s, record = await s.ask('leila-haddad')
   await s.answer(record, 'yes', 'sofia-marques'); await s.under()
-  w.kube.state('refunds', 'production', { step: 'back', share: 0, held: true }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
+  w.kube.state('refunds', 'production', { step: 'back', share: 0, ...wentBack('v1.1.0', 'v1.0.0') }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
   await w.until('they hear it', async () => (await s.told(record))[0])
   const { body: { next, versions } } = await w.call(s.program, 'leila-haddad', 'GET', '/v1/apps/refunds/releases')
   assert.deepEqual([next.says, versions.map((one: any) => `${one.version} ${one.share}`)], ['v1.1.0 went back, because api failed 6 of 150 calls. Git gets v1.0.0 again now', ['v1.1.0 0', 'v1.0.0 100']], '`pave release status` says why, and not only what Git waits for')
@@ -128,6 +129,24 @@ test('v1.1.0 does worse and goes back by itself: the team reads what was measure
   assert.deepEqual([after.next, after.versions[0].back.by, after.versions[0].back.record], [undefined, 'Pave', record], 'and afterwards the command names this record')
   assert.equal((await s.told(record)).length, 1, 'once')
   assert.equal(s.said('Release refunds v1.1.0 to production').length, 1)
+})
+
+test('It went back at the very end, and v1.0.0 is not up again when the team hears it, or the whole app is stopped: nobody reads that every call goes to v1.0.0 already', async t => {
+  const title = 'Release refunds v1.1.0 to production', may = 'v1\\.0\\.0 is not up again yet, so v1\\.1\\.0 may still answer', runs = 'Runs now: v1\\.0\\.0 in production, as soon as it is up again\n'
+  const alone = await scene(t, 'refunds', 'checkout', 'sofia-marques'), record = await alone.ask('leila-haddad')
+  await alone.answer(record, 'yes', 'sofia-marques'); await alone.under()
+  alone.w.kube.state('refunds', 'production', { step: 'back', share: 0, mainMayHave: 'v1.1.0', ...wentBack('v1.1.0', 'v1.0.0') }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
+  await alone.ends(record, 'gone-back')
+  assert.match(alone.said(title)[0]!, new RegExp(`\\n- What: every call goes back to v1\\.0\\.0, since \\d\\d:\\d\\d\\. ${may}\n- Why: api failed 6 of 150 calls\n- ${runs}`))
+
+  for (const [paused, what] of [[[], `${may}\n.*\n- ${runs}`], [['*'], 'The app is stopped, and goes on with v1\\.0\\.0\n.*\n- Runs now: nothing of refunds\n']] as const) {
+    const s = await scene(t, 'refunds', 'checkout', 'sofia-marques'), { kube } = s.w
+    await goesLive(s)
+    const { body: back } = await s.w.call(s.program, 'chloe-dubois', 'POST', '/v1/apps/refunds/rollback', { reason: 'INC-209' })
+    kube.state('refunds', 'production', state => ({ step: 'latest', main: state.healthy[1]!, next: null, healthy: [state.healthy[1]!], mainMayHave: 'v1.1.0', paused: [...paused], ...wentBack('v1.1.0', 'v1.0.0', 'chloe-dubois'), asked: kube.order('refunds', 'production').id }))
+    await s.ends(back.record)
+    assert.match(s.said(title)[1]!, new RegExp(`\\n- What: Chloe Dubois took it back at \\d\\d:\\d\\d\\. ${what}`))
+  }
 })
 
 test('Pave was away for 19 minutes while a release ended: the team, the page of the version and the list of versions say when that was, and not when Pave heard of it', async t => {
@@ -140,7 +159,9 @@ test('Pave was away for 19 minutes while a release ended: the team, the page of 
   assert.match(good.s.page().body, new RegExp(`\nEvery customer has it since .+, ${clock}\\. `))
 
   const bad = await release()
-  bad.s.w.kube.state('refunds', 'production', { step: 'back', share: 0, held: true, since }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
+  await bad.s.program.pave.records.sql`update records set asked_at = ${new Date(Date.now() - 20 * 60_000)} where record = ${bad.record}`
+  bad.s.w.kube.state('refunds', 'production', { step: 'back', share: 0, ...wentBack('v1.1.0', 'v1.0.0', '', since), since })
+  bad.s.w.kube.maps.get('pave-release-refunds-production')!.data.says = JSON.stringify({ at: since, text: 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)' })
   await bad.s.ends(bad.record, 'gone-back')
   assert.match(bad.s.said(title)[0]!, new RegExp(`- What: every call goes to v1\\.0\\.0 again, since ${clock}\\. v1\\.1\\.0 gets none\n`))
   assert.match(bad.s.page().body, new RegExp(`\nWent back: ${clock}, ${bad.record}`))
@@ -191,7 +212,7 @@ test('Chloe stops refunds and starts it again: both stand under the release that
 test('Pave is off at 03:12, and Chloe goes back with the emergency key: the team hears it as soon as Pave does', async t => {
   const s = await scene(t, 'refunds', 'checkout', 'sofia-marques'), { w, program } = s
   await goesLive(s)
-  w.kube.state('refunds', 'production', state => ({ step: 'latest', main: state.healthy[1]!, next: null, held: true, key: new Date(Date.now()).toISOString() }), 'every call goes to v1.0.0 again (chloe-dubois)')
+  w.kube.state('refunds', 'production', state => ({ step: 'latest', main: state.healthy[1]!, next: null, ...wentBack('v1.1.0', 'v1.0.0', 'chloe-dubois'), uses: [{ do: 'back', who: 'chloe-dubois', at: new Date(Date.now()).toISOString() }] }), 'every call goes to v1.0.0 again (chloe-dubois)')
   const [{ record }] = await w.until('Pave hears of it', async () => { const rows = await program.pave.records.sql`select record from records where ask = 'rollback'`; return rows.length > 0 && rows })
   await s.ends(record)
   assert.match(s.said('Release refunds v1.1.0 to production')[1]!, /^\*\*refunds went back to v1\.0\.0\*\*\n\n- What: Chloe Dubois, with the emergency key, took it back at \d\d:\d\d\. Every call goes to v1\.0\.0 again\n/)
@@ -203,7 +224,7 @@ test('GitHub does not let Pave comment: nobody claims that they were told, and g
   await s.answer(record, 'yes', 'sofia-marques'); await s.under()
   w.github.refuses = { method: 'POST', path: /^\/repos\/pavedroads\/platform-deployments\/issues\/\d+\/comments$/ }
   w.github.repo('product-api-refunds').releases = []
-  w.kube.state('refunds', 'production', { step: 'back', share: 0, held: true }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
+  w.kube.state('refunds', 'production', { step: 'back', share: 0, ...wentBack('v1.1.0', 'v1.0.0') }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
   await s.ends(record, 'gone-back')
   assert.equal(parse(w.github.file('platform-deployments', 'apps/refunds/production.yaml')!).version, 'v1.0.0')
   const [not, ...more] = await s.told(record)

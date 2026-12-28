@@ -142,7 +142,7 @@ test('The platform cluster does not answer: nothing is written down, and the ans
 
 test('The emergency key stopped an app: the line comes into Git, and only once', async t => {
   const { w, program, obey } = await scene(t), stops = async () => (await program.pave.records.sql`select record, person, state from records where ask = 'pause'`).map(row => ({ ...row }))
-  w.kube.state('payouts', 'production', { paused: ['*'], key: new Date(Date.now()).toISOString() }, 'every part stops (chloe-dubois)')
+  w.kube.state('payouts', 'production', { paused: ['*'], uses: [{ do: 'stop', who: 'chloe-dubois', at: new Date(Date.now()).toISOString() }] }, 'every part stops (chloe-dubois)')
   await w.until('the line is there', () => file(w).paused !== undefined, () => w.approve())
   await w.until('the record ends', async () => (await stops())[0]!.state === 'done', () => w.approve())
   const [one] = await stops()

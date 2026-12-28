@@ -29,7 +29,7 @@ function world(): Seen {
 }
 
 test('Everything is up only when OpenRiti says it about the release that runs now', () => {
-  deepEqual(standingOf(state, wish, world()), { engine: true, mainReady: true, nextReady: true, shared: true })
+  deepEqual(standingOf(state, wish, world()), { engine: true, mainReady: true, mainAnswers: true, nextReady: true, nextAnswers: true, shared: true })
   const spoil = (change: (seen: Seen) => void) => { const seen = world(); change(seen); return standingOf(state, wish, seen) }
   equal(spoil(s => { s.bindings.get('refunds-api-next-production')!.spec.releaseName = 'another' }).nextReady, false)
   equal(spoil(s => { s.bindings.get('refunds-api-next-production')!.metadata.generation = 3 }).nextReady, false)
@@ -53,6 +53,50 @@ test('A paused job does not hold up a release', () => {
   seen.bindings.get('refunds-sender-production')!.status = {}
   equal(standingOf(state, wish, seen).mainReady, false)
   equal(standingOf({ ...state, paused: ['sender'] }, wish, seen).mainReady, true)
+})
+
+test('After going back only the old version counts: a component that it does not have may be the very one that did not start', () => {
+  const more = refunds({}, '2'); more.components.mailer = { ...more.components.sender }; more.components.web = { ...more.components.api, openTo: [] }
+  const next = frozen(more), seen = world(), about = wishOf(more, next, placeOf(more))
+  const down = (name: string, releaseName: string) => { seen.bindings.set(name, { apiVersion: '', kind: '', metadata: { name, uid: name, generation: 2 }, spec: { releaseName }, status: { conditions: [said('Ready')] } }); seen.rendered.set(name, { apiVersion: '', kind: '', metadata: { name, generation: 2 }, status: { conditions: [said('ResourcesApplied')], resources: [{ kind: 'Deployment', healthStatus: 'Degraded' }] } }) }
+  down('refunds-web-production', next.parts.web.main); down('refunds-mailer-production', next.parts.mailer.main)
+  equal(standingOf({ ...state, next }, about, seen).mainReady, false, 'while it is on its way, everything of it has to run')
+  equal(standingOf({ ...state, next, step: 'back', share: 0 }, about, seen).mainReady, true)
+  seen.rendered.get('refunds-api-production')!.status.resources[0].healthStatus = 'Degraded'
+  equal(standingOf({ ...state, next, step: 'back', share: 0 }, about, seen).mainReady, false, 'the old version itself still counts')
+})
+
+test('Git names a door of a program that runs nowhere, and that door never gets ready: neither a way back nor the end of a release waits for it', () => {
+  const more = refunds({}, '2'); more.components.web = { ...more.components.api, openTo: [] }
+  const next = frozen(more), about = wishOf(more, next, placeOf(more)), before = frozen(old)
+  const doors = (share: number): Seen => { const seen = world(); for (const { spec } of seen.doors.values()) spec.backendOverrides = [{ name: 'main', weight: 100 - share }, { name: 'next', weight: share }]; return seen }
+  ok(Object.values(about.doors).includes('web'), 'Git names the page, and nothing in the cluster has it')
+  // v1.1.0 brought the page, and people left it.
+  equal(standingOf({ ...state, next }, about, world()).shared, false, 'while it is on its way, its page has to be there')
+  equal(standingOf({ ...state, next, step: 'back', share: 0, healthy: [before] }, about, doors(0)).shared, true)
+  equal(standingOf({ ...state, main: next, next: before, step: 'returned', share: 100, healthy: [before] }, about, doors(100)).shared, true)
+  equal(standingOf({ ...state, next, step: 'back', share: 0, healthy: [before] }, about, doors(10)).shared, false, 'the doors of the version that people get back do count')
+  // A mended version brings the page, and waits for its turn.
+  equal(standingOf({ ...state, step: 'moving', share: 0 }, about, doors(0)).shared, true)
+})
+
+test('What answers calls is seen by itself, in each line: a worker that is down is no reason to think that nobody answers', () => {
+  const down = (name: string, about: State = state, seen = world()) => { seen.rendered.get(`refunds-${name}-production`)!.status.resources[0].healthStatus = 'Degraded'; const { mainReady, mainAnswers, nextReady, nextAnswers } = standingOf(about, wish, seen); return { mainReady, mainAnswers, nextReady, nextAnswers } }
+  deepEqual(down('sender'), { mainReady: false, mainAnswers: true, nextReady: true, nextAnswers: true })
+  deepEqual(down('api'), { mainReady: false, mainAnswers: false, nextReady: true, nextAnswers: true })
+  deepEqual(down('api-next'), { mainReady: true, mainAnswers: true, nextReady: false, nextAnswers: false })
+
+  // Somebody goes back after a release, and the first line changes to the good version. It is not up there yet, and the second line answers every call.
+  const back: State = { ...state, main: frozen(cell), next: frozen(old), step: 'settling', share: 100, mainHasNext: true, workers: 'new', healthy: [frozen(old)] }, [good, left] = [frozen(old).parts, frozen(cell).parts]
+  const changes = (): Seen => { const seen = world(); for (const part of ['api', 'sender']) { seen.bindings.get(`refunds-${part}-production`)!.spec.releaseName = good[part]!.main; seen.bindings.get(`refunds-${part}-next-production`)!.spec.releaseName = good[part]!.next } return seen }
+  deepEqual(down('api', back, changes()), { mainReady: false, mainAnswers: false, nextReady: false, nextAnswers: true }, 'so `nextReady` alone would say that nobody answers')
+  ok(left.api!.main !== good.api!.main)
+
+  // The version that people get back has a page that the other one had dropped. Such a page has no second line, so it answers in the first one or not at all.
+  const more = refunds({}, '1'); more.components.web = { ...more.components.api, openTo: [] }
+  const page = frozen(more), seen = changes(), name = 'refunds-web-production', like = (thing: Thing): Thing => ({ ...structuredClone(thing), metadata: { name, uid: name, generation: 2 } })
+  seen.bindings.set(name, { ...like(seen.bindings.get('refunds-api-production')!), spec: { releaseName: page.parts.web!.main } }); seen.rendered.set(name, like(seen.rendered.get('refunds-api-production')!))
+  deepEqual(down('web', { ...back, next: page, healthy: [page] }, seen), { mainReady: false, mainAnswers: false, nextReady: false, nextAnswers: false })
 })
 
 test('The questions name both lines, the time of the step, and the end that counts', async () => {

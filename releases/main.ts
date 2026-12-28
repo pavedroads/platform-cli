@@ -1,14 +1,14 @@
 // The release controller, a part of Pave. It reads how things are, decides the next step, and writes the state that the cell maker follows.
 import { firstState } from '../cells/cells.ts'
 import type { State, Thing, Wish } from '../cells/cells.ts'
-import { orderOf, usesOfTheKey } from './emergency-key.ts'
+import { ordersOf, usesOfTheKey } from './emergency-key.ts'
 import { callsOf, cronOf, figuresCome, runOf, standingOf } from './facts.ts'
 import type { Seen } from './facts.ts'
 import { apply, endWhenTold, get, list, why } from '../cells/kube.ts'
 import { showPromises } from './promises.ts'
 import { prometheus } from './prometheus.ts'
 import { ask, elsewhere, fromGit, production } from './releases.ts'
-import type { Ask, Facts } from './releases.ts'
+import type { Ask, Facts, Turn } from './releases.ts'
 
 const ME = 'pave-releases', SPACE = 'pavedroads', API = 'openriti.dev/v1alpha1'
 const figures = prometheus(process.env.PROMETHEUS_URL!)
@@ -46,21 +46,21 @@ async function one(map: Thing, seen: Seen, alive: Alive, uses: Awaited<ReturnTyp
   const now = new Date(), wish = JSON.parse(map.data.wish) as Wish
   const kept = map.data.state ? { ...firstState(now.toISOString()), ...JSON.parse(map.data.state) } as State : await begin(wish, seen, now)
   const state = fromGit(kept, wish.paused ?? [], now), live = wish.environment === 'production'
-  const asked = map.data.ask ? orderIn(map.data.ask) : undefined, use = live ? uses.get(wish.app) : undefined, byKey = orderOf(use, state)
-  const order = byKey ?? (asked && asked.id !== state.asked ? asked : undefined)
+  const asked = map.data.ask ? orderIn(map.data.ask) : undefined, order = asked && asked.id !== state.asked ? asked : undefined, byKey = live ? ordersOf(uses.get(wish.app), state) : []
   const facts: Facts = {
     now, ...standingOf(state, wish, seen), figures: true, calls: {},
     runs: Object.fromEntries(Object.entries(state.runs).map(([name, run]) => [name, runOf(now, run.asked, wish.goals[name] ?? 3600, cronOf(wish, name, seen))])),
     before: releasing.size >= MOST ? [...releasing] : [],
     // What a person asked for is done before anybody asks for figures. Otherwise a silent Prometheus would hold up who goes back.
-    ...(live && !order && COUNTED.includes(state.step) ? await counted(state, wish, now, alive) : {})
+    ...(live && !order && byKey.length === 0 && COUNTED.includes(state.step) ? await counted(state, wish, now, alive) : {})
   }
-  const turn = order ? ask(byKey ? { ...state, key: use!.at } : state, order, facts)
+  const turn = byKey.length > 0 ? byKey.reduce<Turn>(({ state }, { order, use }) => ask({ ...state, uses: [...state.uses, use] }, order, facts), { state })
+    : order ? ask(state, order, facts)
     : live ? production(state, wish.release, facts) : elsewhere(state, wish.release, facts, wish.environment !== 'preview')
   if (live && both(turn.state)) releasing.add(wish.app); else if (live) releasing.delete(wish.app)
   // The last thing it said stands beside the state, so that Pave can say why a release waits.
   const before = map.data.says ? (JSON.parse(map.data.says) as { text: string }).text : undefined
-  const news = !!turn.say && (turn.say !== before || turn.state.asked !== state.asked || !!byKey)
+  const news = !!turn.say && (turn.say !== before || turn.state.asked !== state.asked || byKey.length > 0)
   if (news) console.log(JSON.stringify({ at: now.toISOString(), app: wish.app, environment: wish.environment, step: turn.state.step, says: turn.say }))
   const text = JSON.stringify(turn.state), says = news ? JSON.stringify({ at: now.toISOString(), text: turn.say }) : map.data.says
   if (text === map.data.state && says === map.data.says) return

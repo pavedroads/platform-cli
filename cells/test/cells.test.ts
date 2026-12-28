@@ -17,6 +17,8 @@ test('What can\'t run together is refused', () => {
   const two = refunds(); two.components['api-card-processor'] = { type: 'web 3.1.0' }
   throws(() => check(two, shared), /two doors would be called refunds-api-card-processor/)
   throws(() => check(refunds({ components: { api: { type: 'api 9.0.0' } } }), shared), /api: there is no type "api 9.0.0"/)
+  const older = { ...shared, types: Object.fromEntries(Object.entries(shared.types).filter(([name]) => !name.startsWith('inside '))) }
+  throws(() => check(refunds(), older), /refunds\/production: platform-archetypes has no door "inside 1\.0\.1" yet/)
   check(refunds(), shared)
 })
 
