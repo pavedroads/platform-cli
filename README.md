@@ -94,7 +94,7 @@ What `freeze` in `cells/cells.ts` writes is the content of a release. When you c
 
 ## How it is released
 
-A person brought out the first version by hand. Every later one is made by Pave, from `main`, after a yes. The image `ghcr.io/pavedroads/pave` is built and signed by the shared build in [`platform-workflows`](https://github.com/pavedroads/platform-workflows), and `platform-clusters` names it by its digest.
+Until now a person has brought out every version by hand, from `main`. Pave is meant to do it, after a yes, and has not done it yet. The image `ghcr.io/pavedroads/pave` is built and signed by the shared build in [`platform-workflows`](https://github.com/pavedroads/platform-workflows), and `platform-clusters` names it by its digest.
 
 ## Where the rest is written
 
