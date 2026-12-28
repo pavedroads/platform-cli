@@ -67,6 +67,10 @@ test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what w
   // The release program still speaks of the version before. Nobody wants to hear that now.
   w.kube.state('refunds', 'production', {}, 'v1.0.0 was healthy for ten minutes. It is open now')
   await w.until('the first words are about this version', async () => (await program.pave.steps.waitsFor(record))?.for === 'v1.1.0 starts in production')
+  // Two others are on their way, so this one waits for its place. Everybody reads that, and for whom it waits.
+  const place = 'v1.1.0 waits until the release of ledger or payments has ended'
+  w.kube.state('refunds', 'production', {}, place)
+  await w.until('it says for whom it waits', async () => (await program.pave.steps.waitsFor(record))?.for === place)
   w.deploy()
   // It can say a whole sentence. That begins with the version, so no page puts "Waits for" in front of it.
   w.kube.state('refunds', 'production', (_, wish) => ({ step: 'silent', share: 0, next: wish }), 'no figures for five minutes, so every call goes to v1.0.0')

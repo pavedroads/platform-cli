@@ -203,8 +203,9 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     if (few && kept.few !== state.step) await tellFew(pave, job, version, state.main!.version, state.step, stand!.says!.text)
     // A first version that does not come up waits without an end. Its team can mend it, so they read where to look, and the next version takes its place.
     const never = state?.step === 'closed' && !!state.ill && Date.now() - Date.parse(state.ill) > 10 * 60_000
-    // Until the release program has seen this version, its last sentence is still about the one before.
-    const why = state && !ours ? `${version} starts in production` : never ? `${version} does not come up in production. Its lines: pave app logs ${app} --env production. Merge a change that mends it, and ask again: the next version takes its place` : stand?.says ? told(version, stand.says.text) : 'OpenRiti'
+    // Until the release program has seen this version, its last sentence is still about the one before. Unless it holds this one back, because others are on their way.
+    const place = stand?.says?.text.startsWith(`${version} waits until the release of `) ? stand.says.text : undefined
+    const why = state && !ours ? place ?? `${version} starts in production` : never ? `${version} does not come up in production. Its lines: pave app logs ${app} --env production. Merge a change that mends it, and ask again: the next version takes its place` : stand?.says ? told(version, stand.says.text) : 'OpenRiti'
     return { wait: 5, for: why, keep: { ...kept, now, mine, ...(few ? { few: state.step } : {}) } }
   }
 
