@@ -111,6 +111,16 @@ test('GitHub takes every question and never answers: the first ones wait, then o
   assert.equal((await Promise.all(Array.from({ length: 9 }, () => repo.get('')))).length, 9, 'and everything is as before')
 })
 
+test('when our patience is over GitHub hangs, also when the clock says a little less', async t => {
+  const { world, github } = await scene(t, { long: 100, short: 150 }), repo = github.with('platform-deployments', read)
+  await repo.get('')
+  world.mood = 'hangs'
+  await assert.rejects(repo.get(''), Silent)
+  const before = world.unheard
+  await Promise.all(Array.from({ length: 9 }, () => assert.rejects(repo.get(''), Silent)))
+  assert.equal(world.unheard - before, 1)
+})
+
 test('one that refuses at once costs nobody any time, so everybody goes on asking', async t => {
   const { world, github } = await scene(t), repo = github.with('platform-deployments', read)
   await repo.get('')

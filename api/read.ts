@@ -37,13 +37,14 @@ async function me({ who, org }: Call): Promise<Answer> {
   return { body: { account: who.name, name: full(org, who.name), teams: who.teams, onCall: who.onCall, ...(who.guest ? { guest: who.guest } : {}), ...(org.people.get(who.name)?.invented ? { invented: true } : {}) } }
 }
 
-/** What waits for this person: asks of their teams that somebody else began. */
+/** What waits for this person: asks of their teams that somebody else began. The only real person also finds the version of a tool that they asked for, because the approval page takes their yes there. */
 /** The steps after the yes carry the same words, "a yes from Sofia", so the answers count. Whoever said yes is not asked again. */
 const stillAsks = ({ records: { sql } }: Pave) => sql`(select count(*) from entries e where e.record = r.record and e.what = 'agreed') < case when s.input->>'waits' like '% and one of %' then 2 else 1 end`
 async function waiting({ pave, org, who }: Call): Promise<Answer> {
+  const onlyOne = org.accounts.has(who.name) && new Set(org.accounts.values()).size === 1
   const rows = await pave.records.sql<(Row & { step: string; input: any; said: string[] })[]>`
     select r.*, s.name as step, s.input, array(select e.who from entries e where e.record = r.record and e.what = 'agreed') as said from records r join lateral (select name, input from steps where record = r.record and state in ('waiting', 'running') order by n limit 1) s on true
-    where r.state = 'open' and s.input ? 'waits' and r.person <> ${who.name} and ${stillAsks(pave)} order by r.asked_at`
+    where r.state = 'open' and s.input ? 'waits' and (r.person <> ${who.name} or (${onlyOne} and r.ask = 'version')) and ${stillAsks(pave)} order by r.asked_at`
   // Two teams have to agree: each is asked until one of its approvers has said yes.
   const saidYes = (row: { said: string[] }, team: string) => row.said.some(name => ['approver', team].includes(org.teams.get(team)?.members[name]?.role ?? ''))
   const mine = rows.filter(row => /a yes/.test(row.input.waits) && (['look', 'secret', 'run'].includes(row.input.kind) ? askedFor(org, row.team ?? '', row.person).includes(who.name)

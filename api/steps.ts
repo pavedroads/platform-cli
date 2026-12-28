@@ -22,7 +22,7 @@ export class End extends Error {
 }
 
 const AGAIN = [5, 30, 120, 300]                 // seconds until the next try
-const GIVE_UP = 24 * 3600_000                   // milliseconds: a mistake of ours that lasts a day ends the ask
+const GIVE_UP = 15 * 60_000                     // milliseconds: a mistake of ours that lasts so long ends the ask. Until then a new program of ours can go on with it, and the next ask for this app waits
 type Waiting = { record: string; n: number; name: string; input: any; result: any; tries: number; first: Date }
 
 export class Steps {
@@ -79,16 +79,16 @@ export class Steps {
     } catch (error: any) {
       if (this.stopped) return false
       if (error instanceof End) { await this.records.end(record, error.state, error.who, { text: error.message, ...error.data }, said); return false }
-      const silent = error?.status === 503, tries = step.tries + 1, since = step.result?.failing ?? new Date(Date.now()).toISOString()
+      const silent = error?.status === 503, tries = step.tries + 1, now = new Date(Date.now()).toISOString(), since = step.result?.failing ?? now, wrong = silent ? undefined : step.result?.wrong ?? now
       const why = silent ? error.message : 'Something of ours does not work. It is not you'
       this.log({ level: silent ? 'warn' : 'error', record, step: name, tries, text: String(silent ? error.message : error?.stack ?? error) })
-      if (!silent && Date.now() - Date.parse(since) > GIVE_UP) { await this.records.end(record, 'failed', 'pave', { step: name, text: why }); return false }
-      await this.wait(step, at(AGAIN[Math.min(tries, AGAIN.length) - 1]!), { for: why, keep: step.result?.keep, failing: since }, tries, tries === AGAIN.length ? [['pave', 'waits', { step: name, for: whoIsSilent(why) }]] : [])
+      if (!silent && Date.now() - Date.parse(wrong) > GIVE_UP) { await this.records.end(record, 'failed', 'pave', { step: name, text: why }); return false }
+      await this.wait(step, at(AGAIN[Math.min(tries, AGAIN.length) - 1]!), { for: why, keep: step.result?.keep, failing: since, wrong }, tries, tries === AGAIN.length ? [['pave', 'waits', { step: name, for: whoIsSilent(why) }]] : [])
       return false
     }
   }
 
-  private async wait(step: Waiting, until: Date, about: { for: string; keep?: any; failing?: string }, tries: number, said: Said[]): Promise<void> {
+  private async wait(step: Waiting, until: Date, about: { for: string; keep?: any; failing?: string; wrong?: string }, tries: number, said: Said[]): Promise<void> {
     // A source that is silent for a while only interrupts a wait. When it answers again, the wait goes on from its first minute.
     const had = step.result ?? {}, before = about.failing ? had.failing ? had.before : had.for && { for: had.for, since: had.since } : undefined
     const since = [had, ...(had.failing ? [had.before ?? {}] : [])].find(one => one.for === about.for)?.since ?? new Date(Date.now()).toISOString()

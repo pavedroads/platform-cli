@@ -8,7 +8,7 @@ import type { Program } from '../program.ts'
 import { mayAsk } from '../news.ts'
 import { compareVersions, wordsOf } from '../tools.ts'
 import { usersOf, withBuild, withImages, withTypes } from '../tool-users.ts'
-import { sum, tool } from './tool-build.ts'
+import { certificate, sum, tool } from './tool-build.ts'
 import { world, type World } from './world.ts'
 
 const asks = async (w: World, program: Program) => (await w.call(program, 'approval', 'GET', '/v1/approval/asks')).body as any[]
@@ -110,6 +110,14 @@ test('Pave looks at the files of a draft on its disk, one after the other: it ha
   const { record } = await toTheYes(), said = (await program.pave.records.entries(record)).find(one => one.what === 'compared')!
   assert.deepEqual([said.data.files.map((one: any) => one.name), looked.length], [['pave-linux-x64.gz', 'pave-windows-x64.exe'], 2])
   assert.deepEqual(looked.filter(file => existsSync(dirname(file))), [], 'its place on the disk is small, and the next draft wants it')
+})
+
+test('Our list of licences stayed the same in twelve builds, and a later commit has signed it too: the signature of this commit is found', async t => {
+  const { it, program, toTheYes } = await begun(t, 'platform-cli', { files: ['pave-licences.txt', 'pave-linux-x64.gz'] })
+  // GitHub gives the newest first.
+  it.wrong.leaves = draft => { const kept = it.repo.proofs.get(sum(draft.assets!.find(one => one.name === 'pave-licences.txt')!.data))! as any[]; for (let n = 0; n < 12; n++) kept[n < 2 ? 'unshift' : 'push']({ ...kept[0], commit: `${n}`.padStart(40, 'a'), ...certificate(`${n}`.padStart(40, 'a')) }) }
+  const { record } = await toTheYes(), said = (await program.pave.records.entries(record)).find(one => one.what === 'compared')
+  assert.deepEqual([(await state(program, record))[0], said?.data.files.map((one: any) => one.name)], ['open', ['pave-licences.txt', 'pave-linux-x64.gz']])
 })
 
 test('One more merge: Elin merges before the build starts, so nothing is built and nobody is asked', async t => {
@@ -245,6 +253,19 @@ test('Who may ask, and when: the first version is made by hand, one at a time, o
   assert.equal(it.repo.releases.filter(page => page.tag_name === 'v1.0.1').length, 1)
   const none = await ask('platform-workflows')
   assert.deepEqual([none.status, none.body.message], [422, 'Nothing is new in platform-workflows since v1.0.1.'])
+})
+
+test('The only real person asks for a version: it waits for them too, until there is a second one', async t => {
+  const w = await world(t), it = tool(w, 'platform-workflows'), program = await w.start(), org = (path: string, change: (text: string) => string) => w.github.commit('company-org', { [path]: change(w.github.file('company-org', path)!) })
+  org('teams/platform.yaml', text => text.replace('tom-fischer: platform', 'tom-fischer: {role: platform, playedBy: a-real-account}'))
+  const waits = async (who: string) => (await w.call(program, who, 'GET', '/v1/waiting')).body.waits.map((one: any) => one.record)
+  let record = ''
+  await w.until('Pave has read who plays Tom', async () => { const said = await w.call(program, 'a-real-account', 'POST', '/v1/releases', { app: 'platform-workflows' }); record = said.body.record; return said.status === 202 })
+  await w.until('it waits for a yes', async () => (await asks(w, program)).length === 1, () => it.turn())
+  assert.deepEqual([await waits('a-real-account'), await waits('mateo-ruiz')], [[record], [record]])
+  org('accounts.yaml', text => `${text}somebody-real: 4242\n`)
+  await w.until('Pave has read of the second one', async () => (await waits('a-real-account')).length === 0)
+  assert.deepEqual(await waits('mateo-ruiz'), [record])
 })
 
 test('The scanner looks at each image of a tool, and platform-clusters gets one pull request with the new digests', async t => {
