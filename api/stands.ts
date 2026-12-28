@@ -1,7 +1,7 @@
 // What runs in one place, for every page that says it: which version has how many of 100 calls, how each one is, what starts beside it, and what was taken back.
 // The page of an app, `pave app status`, the page of a team and the tab Releases all ask here, so none of them can say something else.
 import type { Release, State } from '../cells/cells.ts'
-import { changing, returns } from '../releases/releases.ts'
+import { changing, mayStill, returns } from '../releases/releases.ts'
 import type { Stand } from './maps.ts'
 import { list } from './rights.ts'
 
@@ -42,6 +42,8 @@ export function runsNow({ environment, state, wish, says }: Stand, copies?: Map<
   // Somebody goes back after a release had ended: the good version runs in the second line, and the first one is what they leave.
   const again = !returns(state) ? {} : next.version === main.version ? said : { says: `every call goes to ${next.version} again, and ${main.version} was taken back` }
   const quiet = mute ? { says: `nobody can say how it is, because OpenRiti hears nothing from its cluster${environment === 'production' ? '. The calls stay where they are' : ''}` } : undefined
+  // The version with the calls is not up again where another one ran too.
+  const doubt = mayStill(state), first = (share: number): Runs => line(main, share, doubt ? false : old, doubt ? { says: doubt } : {})
   const lines = ((): Runs[] => {
     switch (step) {
       case 'closed': {
@@ -50,16 +52,18 @@ export function runsNow({ environment, state, wish, says }: Stand, copies?: Map<
       }
       case 'latest': {
         // Git names another version: it waits for its turn, or it was taken back and Git does not say so yet.
-        const about = asked !== main.version && says?.text.includes(asked) ? said : asked !== main.version && state.held ? { says: `${asked} was taken back` } : {}
-        return [line(main, 100, !state.ill || (state.ill === state.since && age(state.ill) < MINUTE), about)]
+        const about = asked !== main.version && says?.text.includes(asked) ? said : doubt ? { says: doubt } : asked !== main.version && state.left === asked ? { says: `${asked} was taken back` } : {}
+        return [line(main, 100, !doubt && (!state.ill || (state.ill === state.since && age(state.ill) < MINUTE)), about)]
       }
-      case 'starting': case 'returning': return [line(main, 100, old), line(next, 0, watched(state, true), quiet ?? said)]
-      case 'silent': return [line(main, 100, old), line(next, 0, undefined, said)]
-      case 'ten': case 'fifty': return [line(main, 100 - state.share, old), line(next, state.share, watched(state), quiet)]
+      case 'starting': case 'returning': return [first(100), line(next, 0, watched(state, true), quiet ?? said)]
+      case 'silent': return [first(100), line(next, 0, undefined, said)]
+      case 'ten': case 'fifty': return [first(100 - state.share), line(next, state.share, watched(state), quiet)]
       case 'all': return [line(next, 100, watched(state), quiet)]
       // The second line has every call and was up when the step began. What is awaited now is the first line, or the doors.
-      case 'settling': case 'moving': case 'returned': return [line(next, 100, mute ? undefined : !state.ill || state.falls === 0, quiet ?? again)]
-      case 'back': return [line(main, 100, age(state.since) < 5 * MINUTE && old, said)]
+      case 'settling': case 'moving': return [line(next, 100, doubt ? false : mute ? undefined : !state.ill || state.falls === 0, quiet ?? (doubt ? { says: doubt } : returns(state) && age(state.since) > 10 * MINUTE ? said : again))]
+      // Until the doors follow, the version that people leave still answers.
+      case 'returned': return [!state.ill ? line(next, 100, true, again) : age(state.ill) > 5 * MINUTE ? line(next, 100, false, said) : line(next, 100, undefined, { says: `every call goes back to ${next.version} now` })]
+      case 'back': return [line(main, 100, state.falls > 0 || age(state.since) >= 5 * MINUTE ? false : doubt ? undefined : old, said)]
       // Development and staging. A version that was healthy there and is not any more is ill. While its jobs run their trial it is neither.
       case 'healthy': return [mute && age(state.ill) >= MINUTE ? line(main, undefined, undefined, quiet) : line(main, undefined, true)]
       case 'unhealthy': return [line(main, undefined, false, said)]
@@ -73,7 +77,7 @@ export function runsNow({ environment, state, wish, says }: Stand, copies?: Map<
 /** What a step waits for when the release controller says it. Every page puts "Waits for" in front of a thing, and leaves alone what begins with a version: "v1.1.0: no figures for five minutes, so every call goes to v1.0.0". */
 export const told = (version: string, says: string): string => (/^v\d/.test(says) ? says : `${version}: ${says}`)
 
-/** What the next step brings, and when: ten good minutes with 10 of 100 calls, ten with 50, and half an hour with all. Its last two steps take only as long as its programs need. While it is not up nobody knows when, and a moment that is over is not named: then the version waits for something else. */
+/** What the next step brings, and when: ten good minutes with 10 of 100 calls, ten with 50, and half an hour with all. Its last two steps take only as long as its programs need, and a minute. While it is not up nobody knows when, and a moment that is over is not named: then the version waits for something else. */
 export function whatComes(state: State): string | undefined {
   const { step, since, ill } = state, after = (minutes: number): string | undefined => { const at = Date.parse(since) + minutes * MINUTE; return !ill && at > Date.now() ? clock(at) : undefined }
   if (step === 'all') { const end = after(30); return end && `Latest from ${end} on` }

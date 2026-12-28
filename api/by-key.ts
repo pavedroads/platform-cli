@@ -1,24 +1,26 @@
 // The emergency key moves an app without Pave. Afterwards Pave puts Git right and writes down who did it, so nothing brings the bad version back.
+import { goodOne, stillNamed } from '../releases/releases.ts'
 import type { Stand } from './maps.ts'
 import type { Pave } from './pave.ts'
+import { whose } from './rights.ts'
 
 const REASON = 'The emergency key was used'
 
-/** One record for each use. The release controller tells us of it with `key`, the time of the use. */
+/** One record for each use, as long as what it did still holds and Git does not say it. The release controller tells us of it with `uses`. */
 export async function afterTheKey(pave: Pave, all: Stand[]): Promise<void> {
-  for (const { app, environment, state, wish, says } of all) {
-    if (environment !== 'production' || !state?.key || !state.main) continue
-    const { key, held, paused, lines } = state, main = state.next && state.step.startsWith('return') ? state.next : state.main, back = held && wish.release.version !== main.version, stopped = !back && paused.includes('*') && !lines.includes('*')
-    if (!back && !stopped) continue
+  for (const { app, environment, state, wish: { release } } of all) for (const use of environment === 'production' && state?.main ? state.uses ?? [] : []) {
+    const { paused, lines } = state!, good = goodOne(state!)!, back = use.do === 'back'
+    // Only the version that people left goes out of Git. What somebody brought in after it stays.
+    if (back ? !stillNamed(state!, release) : !paused.includes('*') || lines.includes('*')) continue
     // Whatever somebody asked Pave for since then says more than the key does.
-    const [since] = await pave.records.sql`select 1 from records where app = ${app} and ask in ('rollback', 'pause', 'resume') and asked_at > ${new Date(key)} limit 1`
+    const { sql } = pave.records, [since] = await sql`select 1 from records where app = ${app} and ask in ${sql(back ? ['rollback'] : ['pause', 'resume'])} and asked_at > ${new Date(use.at)} limit 1`
     if (since) continue
-    const org = await pave.org(), name = /\(([a-z0-9-]+)\)$/.exec(says?.text ?? '')?.[1], person = name && (org.people.has(name) || org.accounts.has(name)) ? name : 'pave', team = org.owned.get(app)?.team
-    const ask = { app, team, person, reason: REASON, caller: 'by-hand', key: `${app} ${key}` }, from = wish.release.version
-    const undo = { do: 'rollback', environment, from, to: { version: main.version, image: main.image } }
+    const org = await pave.org(), person = whose(org, use.who), team = org.owned.get(app)?.team
+    const ask = { app, team, person, reason: REASON, caller: 'by-hand', key: `${app} ${use.at}` }, from = release.version
+    const undo = { do: 'rollback', environment, from, to: { version: good.version, image: good.image } }
     const { record } = await pave.records.begin(back
-      ? { ...ask, ask: 'rollback', what: { from, to: main.version, key }, steps: ['tell', 'git-back', 'pages'].map(name => ({ name, input: undo })) }
-      : { ...ask, ask: 'pause', what: { environment, key }, steps: ['tell', 'paused-line'].map(name => ({ name, input: { do: 'pause', environment } })) })
+      ? { ...ask, ask: 'rollback', what: { from, to: good.version, key: use.at }, steps: ['tell', 'git-back', 'pages'].map(name => ({ name, input: undo })) }
+      : { ...ask, ask: 'pause', what: { environment, key: use.at }, steps: ['tell', 'paused-line'].map(name => ({ name, input: { do: 'pause', environment } })) })
     void pave.steps.go(record)
   }
 }

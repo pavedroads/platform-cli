@@ -55,6 +55,18 @@ export type Release = {
 }
 
 /** How far a release is. The release controller writes it. It is the only thing that does not stand in Git. */
+/** Somebody went back or stopped the app with the emergency key. */
+export type Use = { do: 'back' | 'stop'; who: string; at: string }
+/** Every call went back. The words of the release controller go on, and these facts stay until the next time, so a record can say all of it later, also when Pave was off meanwhile. */
+export type Went = {
+  from: string
+  to: string
+  by: string                           // whoever asked for it, `OWNERS` when they brought in another version, or '' when it did worse by itself
+  why: string
+  at: string
+}
+export const OWNERS = 'the owners'     // no account can have a blank in its name
+
 export type State = {
   main: Release | null                 // the main line runs this
   next: Release | null                 // the second line runs this, while a release is under way
@@ -66,30 +78,32 @@ export type State = {
   share: number                        // of 100 calls, how many go to `next`
   open: boolean                        // false until a first release was healthy for ten minutes
   mainHasNext: boolean                 // the main line runs the new version already, before `main` says so
+  mainMayHave: string                  // the calls went back after that, and nobody has seen the main line change back yet: it may still run this version
   workers: 'old' | 'one' | 'new'
   was: Record<string, number>          // of 100 calls, how many the old version failed before it lost them
   wasSlow: Record<string, number>      // the seconds in which it answered 95 of 100 of them
   healthy: Release[]                   // what ran healthy, newest first: see `remember`
   refused: string[]                    // releases that did worse. They stay away until Git named what runs
-  held: boolean                        // somebody went back, and Git still names the other version
+  left: string                         // the version that people left, as long as Git still names it. No content of it starts again
+  went: Went | null                    // the last time that every call went back
   goOn: boolean                        // an approver said yes to going on with few calls
   paused: string[]                     // components, or "*" for the whole app
   lines: string[]                      // those of them that the cell file names
   runs: Record<string, { once: string; asked: string; number: number }>
   asked: string                        // the last thing a person asked for
-  key?: string                         // the last use of the emergency key that we heard of
+  uses: Use[]                          // of the emergency key, as long as what somebody did with it still holds
 }
 
 export function firstState(now: string): State {
   return {
-    main: null, next: null, step: 'new', since: now, ill: '', mute: false, falls: 0, share: 0, open: false, mainHasNext: false, workers: 'old',
-    was: {}, wasSlow: {}, healthy: [], refused: [], held: false, goOn: false, paused: [], lines: [], runs: {}, asked: ''
+    main: null, next: null, step: 'new', since: now, ill: '', mute: false, falls: 0, share: 0, open: false, mainHasNext: false, mainMayHave: '', workers: 'old',
+    was: {}, wasSlow: {}, healthy: [], refused: [], left: '', went: null, goOn: false, paused: [], lines: [], runs: {}, asked: '', uses: []
   }
 }
 
 const SPACE = 'pavedroads'
 const API = 'openriti.dev/v1alpha1'
-const DOORS = { app: '1.1.0', inside: '1.0.0', public: '1.0.0', staff: '1.0.0', 'partner-callback': '1.0.0' }
+const DOORS = { app: '1.1.0', inside: '1.0.1', public: '1.0.0', staff: '1.0.0', 'partner-callback': '1.0.0' }
 const STEM: Record<string, string> = { api: 'answers', web: 'answers', worker: 'worker', job: 'job', custom: 'custom' }
 const WORKLOAD: Record<string, string> = { answers: 'deployment', worker: 'deployment', custom: 'deployment', job: 'cronjob' }
 const PORT: Record<string, number> = { database: 5432, topic: 4222, files: 8333 }
@@ -147,7 +161,8 @@ export function check(cell: Cell, shared: Shared): void {
     if (`${cell.app}-pr-99999-${name}`.length > 50 || TAKEN.test(name)) no(`${name}: take a shorter name that does not end in -next, -rw, -ro or -r`)
   }
   if (hostsOf(cell, placeOf(cell)).includes(KEY)) no(`no app can answer at "${KEY}". That is the address of the emergency key`)
-  const names = Object.entries(cell.components).flatMap(([name, part]) => doorsOf(name, part, placeOf(cell)).map(door => door.name))
+  const mine = Object.entries(cell.components).flatMap(([name, part]) => doorsOf(name, part, placeOf(cell))), names = mine.map(door => door.name)
+  for (const { type } of mine) if (!shared.types[`${type} ${DOORS[type]}`]) no(`platform-archetypes has no door "${type} ${DOORS[type]}" yet. Nothing changes for this app until it is there`)
   const twice = names.find((name, i) => names.indexOf(name) !== i)
   if (twice) no(`two doors would be called ${twice}. One component needs another name`)
 }
@@ -331,7 +346,9 @@ export function linesOf(state: State, name: string): { kind: string; main?: stri
   const kind = (fresh ?? old ?? state.healthy.map(r => r.parts[name]).find(p => p))?.kind ?? ''
   const changes = !!old && !!fresh && old.main !== fresh.main
   const moved = state.mainHasNext || (kind === 'worker' && state.workers === 'new') || (kind === 'job' && state.share === 100)
-  const main = state.next && (moved || !old) ? fresh : old
+  // What only the new version has runs in the main line. After going back it does no more work. What answers calls stays, or its connections would be left behind, and nobody takes it away later yet (tasks.md, 6.6).
+  const alone = !old && !(state.step === 'back' && ['worker', 'job'].includes(kind))
+  const main = state.next && (moved || alone) ? fresh : old
   const beside = changes && kind !== 'job' && (kind !== 'worker' || state.workers === 'one')
   return { kind, main: main?.main, next: beside ? fresh!.next : undefined, changes }
 }

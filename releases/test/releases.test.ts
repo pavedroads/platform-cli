@@ -1,10 +1,11 @@
 // Plays releases against a clock of its own. Every test has the name of a scenario.
 import { deepEqual, equal, match, ok } from 'node:assert/strict'
 import { test } from 'node:test'
-import { firstState, linesOf, shareOf } from '../../cells/cells.ts'
+import { firstState, linesOf, OWNERS, shareOf } from '../../cells/cells.ts'
 import type { Release, State } from '../../cells/cells.ts'
-import { ask, elsewhere, fromGit, production, worse } from '../releases.ts'
+import { ask, elsewhere, fromGit, hasCalls, mayStill, production, worse } from '../releases.ts'
 import type { Calls, Count, Facts, Turn } from '../releases.ts'
+import { factsOf } from './facts-of.ts'
 
 const release = (version: string, kinds: Record<string, string> = { api: 'answers', sender: 'worker' }): Release => ({
   id: version, version, image: `sha256:${version}`, record: `R-${version}`,
@@ -20,9 +21,11 @@ class World {
   wish: Release
   constructor(wish: Release) { this.wish = wish }
   get(): Facts {
-    return { now: new Date(this.now), figures: true, engine: true, mainReady: true, nextReady: true, shared: true, runs: {}, before: [], calls: { api: { old: count(1350, 2), fresh: count(250), goal: 0.5 } }, ...this.facts }
+    return factsOf(this.state, new Date(this.now), { calls: { api: { old: count(1350, 2), fresh: count(250), goal: 0.5 } }, ...this.facts })
   }
+  #looks = 0
   take({ state, say }: Turn): void {
+    if (++this.#looks > 60_000) throw new Error(`a week went by, and it is still at the step "${this.state.step}"`)
     if (state.step !== this.state.step) this.steps.push(state.step)
     if (say && this.said.at(-1) !== say) this.said.push(say)
     this.state = state
@@ -30,6 +33,11 @@ class World {
   /** Looks every ten seconds. */
   run(minutes: number, look: (state: State, wish: Release, facts: Facts) => Turn = production): this {
     for (let i = 0; i < minutes * 6; i++) { this.now += 10_000; this.take(look(this.state, this.wish, this.get())) }
+    return this
+  }
+  /** Looks until this step begins. */
+  to(step: string): this {
+    do this.run(0.1); while (this.state.step !== step)
     return this
   }
 }
@@ -71,13 +79,15 @@ test('Worse than the old one', () => {
   equal(world.state.share, 10)
   world.facts = { calls: { api: { old: count(1350, 2), fresh: count(150, 6), goal: 0.5 } } }
   world.run(1)
-  deepEqual([world.state.share, world.state.main!.version, world.state.next, world.state.held], [0, 'v1.0.0', null, true])
+  deepEqual([world.state.share, world.state.main!.version, world.state.left], [0, 'v1.0.0', 'v1.1.0'])
+  world.run(1)
+  deepEqual([world.state.step, world.state.next], ['latest', null])
   match(world.said.at(-1)!, /goes back to v1.0.0, because api failed 6 of 150 calls, and the old one 2 of 1350/)
   world.facts = {}
   world.run(60)
   deepEqual([world.state.step, world.state.next], ['latest', null])          // it does not start again by itself
   world.wish = release('v1.0.0'); world.run(1)
-  equal(world.state.held, false)                                                // Git names the version that runs
+  equal(world.state.left, '')                                                   // Git names the version that runs
   world.wish = release('v1.1.1'); world.run(1)
   equal(world.state.next!.version, 'v1.1.1')
 })
@@ -115,7 +125,7 @@ test('The figures stop', () => {
   deepEqual([world.state.step, world.state.share, world.state.workers], ['silent', 0, 'one'])
   world.facts = {}
   world.run(1)
-  deepEqual([world.state.step, world.state.share, world.state.held], ['ten', 10, false])
+  deepEqual([world.state.step, world.state.share, world.state.left], ['ten', 10, ''])
 })
 
 test('Its programs fall three times, or stay down for five minutes: it goes back', () => {
@@ -124,7 +134,7 @@ test('Its programs fall three times, or stay down for five minutes: it goes back
     world.wish = release('v1.1.0')
     world.run(3)
     for (const minutes of down) { world.facts = { nextReady: false }; world.run(minutes); world.facts = {}; world.run(1) }
-    deepEqual([world.state.share, world.state.held, world.state.next], [0, true, null])
+    deepEqual([world.state.share, world.state.left, world.state.next], [0, 'v1.1.0', null])
   }
 })
 
@@ -143,7 +153,7 @@ test('03:12', () => {
   world.wish = release('v1.1.0')
   world.run(3)
   world.take(ask(world.state, { id: 'a', do: 'rollback', by: 'chloe' }, world.get()))
-  deepEqual([world.state.share, world.state.held], [0, true])
+  deepEqual([world.state.share, world.state.left], [0, 'v1.1.0'])
   world.run(1); world.wish = release('v1.0.0'); world.run(1); world.wish = release('v1.2.0'); world.run(60)
   equal(world.state.main!.version, 'v1.2.0')
   world.steps = []
@@ -153,7 +163,7 @@ test('03:12', () => {
   ok(world.now - start < 5 * 60_000)
   equal(world.state.next!.version, 'v1.0.0')
   world.run(5)
-  deepEqual([world.state.main!.version, world.state.held, world.state.refused.at(-1)], ['v1.0.0', true, 'v1.2.0'])
+  deepEqual([world.state.main!.version, world.state.left, world.state.refused.at(-1)], ['v1.0.0', 'v1.2.0', 'v1.2.0'])
   equal(world.steps.at(-1), 'latest')
 })
 
@@ -175,11 +185,11 @@ test('A version that did worse may try again, once Git named the version that ru
   const world = latest()
   world.wish = release('v1.1.0'); world.run(2)
   world.facts = { calls: { api: { old: count(1350, 2), fresh: count(150, 6), goal: 0.5 } } }; world.run(2)
-  deepEqual([world.state.held, world.state.step], [true, 'latest'])
+  deepEqual([world.state.left, world.state.step], ['v1.1.0', 'latest'])
   world.facts = {}; world.run(30)
   equal(world.state.step, 'latest')
   world.wish = release('v1.0.0'); world.run(1)
-  deepEqual([world.state.held, world.state.refused], [false, []])
+  deepEqual([world.state.left, world.state.refused], ['', []])
   world.wish = release('v1.1.0'); world.run(1)
   equal(world.state.next!.version, 'v1.1.0')
 })
@@ -190,7 +200,7 @@ test('Somebody went back in the cell itself: no call moves twice', () => {
   equal(world.state.main!.version, 'v1.1.0')
   world.steps = []
   world.take(ask(world.state, { id: 'h', do: 'gone-back', by: 'chloe' }, world.get()))
-  deepEqual([world.state.share, world.state.next!.version, world.state.held], [100, 'v1.0.0', true])
+  deepEqual([world.state.share, world.state.next!.version, world.state.left], [100, 'v1.0.0', 'v1.1.0'])
   world.run(4)
   deepEqual([world.steps, world.state.main!.version, world.state.share], [['returned', 'settling', 'moving', 'latest'], 'v1.0.0', 0])
 })
@@ -249,9 +259,20 @@ test('The owners do not wait for a release under way, nor for Pave to put Git ri
   world.run(1)
   deepEqual([world.state.next!.version, world.state.share], ['v1.2.0', 100])
   world.facts = { calls: { api: { old: count(0), fresh: count(150, 60), goal: 0.5 } } }; world.run(2)
-  deepEqual([world.state.main!.version, world.state.held], ['v1.0.0', true])                                   // it does worse, so it goes back like any other
+  deepEqual([world.state.main!.version, world.state.left], ['v1.0.0', 'v1.2.0'])                               // it does worse, so it goes back like any other
   world.facts = {}; world.wish = brought('v1.3.0'); world.run(2)
   deepEqual([world.state.next!.version, world.state.share], ['v1.3.0', 100])
+})
+
+test('What the owners bring in does not wait for the last minute of a release under way', () => {
+  for (const step of ['moving', 'back']) {
+    const world = until(step === 'back' ? 'ten' : step)
+    if (step === 'back') { world.take(ask(world.state, { id: 'x', do: 'rollback', by: 'chloe' }, world.get())); world.facts = { mainReady: false } }      // and the old version is down as well
+    world.wish = brought('v1.2.0')
+    const asked = world.now
+    while (world.state.next?.version !== 'v1.2.0') { world.run(0.1); ok(world.now - asked <= 30_000, `${step}: it waits`) }
+    equal(world.state.step, 'starting')
+  }
 })
 
 test('The old one failed more than what the owners brought in: it stays', () => {
@@ -386,7 +407,7 @@ test('9 failed calls of 1,000 are worse than none of 9,000: an app that promises
   match(worse({ api: { old: count(9000), fresh: count(1000, 9), goal: 0.5 } }, { was: {}, wasSlow: {} })!, /failed 9 of 1000 calls, and the old one 0 of 9000/)
   const world = latest()
   world.wish = release('v1.1.0'); world.facts = { calls: { api: { old: count(9000), fresh: count(1000, 9), goal: 0.5 } } }; world.run(3)
-  deepEqual([world.state.main!.version, world.state.held], ['v1.0.0', true])
+  deepEqual([world.state.main!.version, world.state.left], ['v1.0.0', 'v1.1.0'])
 })
 
 test('It begins to fail in minute 24 of the half hour with every call: it goes back within five minutes', () => {
@@ -427,9 +448,269 @@ test('One person goes back while the first line takes the new version over', () 
     equal(world.state.step, step)
     world.take(ask(world.state, { id: 'x', do: 'rollback', by: 'chloe' }, world.get()))
     deepEqual([world.state.step, world.state.share, linesOf(world.state, 'api').main, linesOf(world.state, 'sender').main, world.state.asked], ['back', 0, 'api-v1.0.0', 'sender-v1.0.0', 'x'])
-    world.facts = {}; world.run(1)
-    deepEqual([world.state.step, world.state.main!.version, world.state.next, world.state.held, world.state.refused], ['latest', 'v1.0.0', null, true, ['v1.1.0']])
+    world.facts = {}; world.run(2)
+    deepEqual([world.state.step, world.state.main!.version, world.state.next, world.state.left, world.state.refused], ['latest', 'v1.0.0', null, 'v1.1.0', ['v1.1.0']])
   }
+})
+
+test('A release leaves nothing behind: the second line loses its calls first, and its programs end a minute later', () => {
+  for (const end of ['moving', 'back']) {
+    const world = until(end === 'back' ? 'ten' : end)
+    if (end === 'back') world.take(ask(world.state, { id: 'x', do: 'rollback', by: 'chloe' }, world.get()))
+    world.facts = { shared: false }; world.run(3)                                 // the doors follow late, and the minute begins with them
+    deepEqual([world.state.step, world.state.share, !!world.state.next], [end, 0, true])
+    world.facts = {}
+    const followed = world.now
+    while (world.state.next) world.run(0.1)
+    const seconds = (world.now - followed) / 1000
+    ok(seconds >= 60 && seconds <= 80, `${end}: ${seconds} seconds`)
+    equal(world.state.step, 'latest')
+  }
+})
+
+/** Somebody goes back now, and this is what the cluster says from then on. */
+const goesBack = (world: World, facts: Partial<Facts> = {}): World => { world.take(ask(world.state, { id: 'x', do: 'rollback', by: 'chloe' }, world.get())); world.facts = facts; return world }
+const good = 'sha256:v1.0.0'
+
+test('The old version falls after its calls are back: this release ends all the same, and a mended version can start', () => {
+  const world = goesBack(until('fifty')); world.run(0.5)
+  world.facts = { mainReady: false }; world.run(2)                                // a worker meets a message that it does not know
+  deepEqual([world.state.step, world.state.next, world.state.main!.version, world.state.ill !== ''], ['latest', null, 'v1.0.0', true])
+  world.wish = release('v1.0.0'); world.run(0.5)                                   // Git names it again
+  world.wish = release('v1.2.0'); world.facts = {}; world.run(1)
+  deepEqual([world.state.step, world.state.next!.version], ['ten', 'v1.2.0'])
+})
+
+test('The first line never had the new version, and a program of the old one is down: the calls are back as soon as the doors follow, and nobody waits for that program', () => {
+  for (const step of ['starting', 'ten', 'fifty', 'all']) {
+    const world = goesBack(until(step), { mainReady: false, shared: false })
+    world.run(0.2)
+    equal(hasCalls(world.state, good), 'not yet', step)
+    world.facts = { mainReady: false }; world.run(0.1)
+    equal(hasCalls(world.state, good), 'yes', step)
+    world.run(1.5)
+    deepEqual([world.state.step, world.said.at(-1)], ['latest', 'every call goes back to v1.0.0, because a person asked for it (v1.1.0)'], step)
+  }
+})
+
+test('The first line had the new version too, and the old one does not come up there: nobody says that all is well, and after ten minutes a mended version can start', () => {
+  for (const step of ['settling', 'moving']) for (const [engine, begins] of [[true, 'v1.0.0 does not come up again'], [false, 'OpenRiti says nothing about v1.0.0']] as const) {
+    const world = goesBack(until(step), { mainReady: false, engine }), about = `${step}, ${begins}`
+    world.run(9)
+    deepEqual([world.state.step, world.state.falls, hasCalls(world.state, good), world.said.at(-1)], ['back', 0, 'not yet', `${begins}, so v1.1.0 may still answer`], about)
+    world.run(1.2)
+    deepEqual([world.state.step, world.state.falls, hasCalls(world.state, good), world.said.at(-1)], ['back', 1, 'late', `${begins}, so v1.1.0 may still answer. A mended version can start now`], about)
+    world.run(1.2)
+    deepEqual([world.state.step, world.state.next, world.now - Date.parse(world.state.ill) > 60_000, hasCalls(world.state, good)], ['latest', null, true, 'late'], `${about}: it is ill since then, and not since a second ago`)
+    world.wish = release('v1.0.0'); world.run(0.2)                                 // Git names it again
+    world.wish = release('v1.2.0'); world.run(1)
+    equal(world.state.next!.version, 'v1.2.0', about)
+    // v1.2.0 does worse, and the first line still has the program of v1.1.0 in it. So that one is named, and not the one that never was there.
+    goesBack(world, { mainReady: false, engine }); world.run(6)
+    equal(world.said.at(-1), `${begins}, so v1.1.0 may still answer`, about)
+    world.facts = {}; world.run(0.1)
+    deepEqual([hasCalls(world.state, good), world.said.at(-1), world.state.mainMayHave], ['yes', 'every call is with v1.0.0 again', ''], about)
+  }
+})
+
+test('The first line had the new version too, and only a worker of the old one does not come up there: every call is with the old one, and nobody says that the other one may still answer', () => {
+  for (const step of ['settling', 'moving']) {
+    const world = goesBack(until(step), { mainReady: false, mainAnswers: true })
+    world.run(0.2); deepEqual([hasCalls(world.state, good), mayStill(world.state)], ['yes', undefined], step)
+    world.run(1.5); deepEqual([world.state.step, world.said.at(-1)], ['latest', 'every call goes back to v1.0.0, because a person asked for it (v1.1.0)'], step)
+  }
+})
+
+test('Somebody goes back after a release, and the good version falls while the first line still changes to it: after ten minutes a mended version can start', () => {
+  const world = goesBack(until('settling').to('latest'), { mainReady: false }).to('settling')
+  world.run(5); world.facts = { mainReady: false, nextReady: false }; world.run(9)
+  deepEqual([world.state.step, world.state.falls], ['settling', 1])
+  world.run(1.2)
+  deepEqual([world.state.step, world.state.share, world.said.at(-1)], ['moving', 0, 'v1.0.0 does not stay up, so v1.1.0 may still answer'], 'its last calls leave the second line first')
+  world.run(1.2)
+  const may = 'v1.0.0 is not up again yet, so v1.1.0 may still answer'
+  deepEqual([world.state.step, world.state.main!.version, world.state.next, world.said.at(-1), mayStill(world.state)], ['latest', 'v1.0.0', null, `${may}. A mended version can start now`, may])
+  world.wish = release('v1.2.0'); world.run(1)
+  equal(world.state.next!.version, 'v1.2.0')
+  world.facts = {}; world.run(0.1)
+  equal(mayStill(world.state), undefined)
+
+  // What two owners bring in meanwhile does not wait for ten minutes.
+  const down = { mainReady: false, nextReady: false }, soon = goesBack(until('settling').to('latest'), { mainReady: false }).to('settling')
+  soon.wish = { ...release('v1.2.0'), record: 'none' }; soon.facts = down; soon.run(1)
+  deepEqual([soon.state.step, soon.state.next!.version], ['starting', 'v1.2.0'])
+})
+
+test('Somebody goes back after a release, and only the first line does not change: every call stays where it is well, and after ten minutes the words say what that holds up', () => {
+  const world = goesBack(until('settling').to('latest'), { mainReady: false }).to('settling')
+  world.wish = release('v1.2.0'); world.run(9)
+  deepEqual([world.state.step, world.said.at(-1)], ['settling', 'v1.0.0 has every call, and the old copies change to it too'])
+  world.run(60)
+  deepEqual([world.state.step, world.state.falls, world.said.at(-1)], ['settling', 0, 'v1.0.0 has every call, and the old copies do not change to it. No other version can start until they do'])
+  world.facts = {}; world.run(3)
+  deepEqual([world.state.main!.version, world.state.next!.version], ['v1.0.0', 'v1.2.0'])
+})
+
+test('Somebody goes back after a release, and a worker of the good version falls over a message that the other one wrote: after ten minutes the calls are where they belong, and a mended version can start', () => {
+  const world = goesBack(until('settling').to('latest'), { mainReady: false, mainAnswers: true }).to('settling')
+  world.run(9); equal(world.state.step, 'settling')
+  world.run(1.2); equal(world.state.step, 'moving')
+  world.run(1.2)
+  deepEqual([world.state.step, world.state.main!.version, world.state.next, mayStill(world.state), world.said.at(-1)], ['latest', 'v1.0.0', null, undefined, 'every call is with v1.0.0 again, and its programs do not stay up'])
+  world.wish = release('v1.2.0'); world.run(1)
+  equal(world.state.next!.version, 'v1.2.0')
+})
+
+test('Somebody goes back after a release, and the version before does not start: later, one step back leads to the version that ran, and not to the one that did not start', () => {
+  const world = goesBack(until('settling').to('latest'), { nextReady: false }).to('latest')
+  deepEqual([world.state.main!.version, world.state.healthy.map(one => one.version)], ['v1.1.0', ['v1.1.0', 'v1.0.0']])
+  world.facts = {}; world.run(1); world.wish = release('v1.2.0'); world.run(1); world.to('latest')
+  goesBack(world)
+  deepEqual([world.state.step, world.state.next!.version], ['returning', 'v1.1.0'])
+})
+
+test('While every call goes back, Git names a mended version, then the good one, then v1.1.0 anew: that one may start, because Git had named what runs', () => {
+  const world = goesBack(until('ten')), names = (version: string) => { world.wish = release(version); world.run(0.1) }
+  names('v1.2.0'); names('v1.0.0'); names('v1.1.0')
+  equal(world.state.step, 'back')
+  world.run(3)
+  deepEqual([world.state.next?.version, world.steps.filter(step => step === 'starting').length], ['v1.1.0', 2])
+})
+
+test('Who or what took a version back, why, and since when: the state keeps it when the words have gone on', () => {
+  const facts = ({ state: { went } }: World) => went && [went.from, went.to, went.by, went.why]
+  const worse = until('ten'), before = worse.now; worse.facts = { calls: { api: { old: count(1350, 2), fresh: count(150, 6), goal: 0.5 } } }; worse.run(2)
+  deepEqual(facts(worse), ['v1.1.0', 'v1.0.0', '', 'api failed 6 of 150 calls, and the old one 2 of 1350'])
+  const { at } = worse.state.went!
+  worse.facts = {}; worse.wish = release('v1.0.0'); worse.run(5); worse.wish = release('v1.2.0'); worse.run(1)
+  deepEqual([worse.state.next!.version, worse.state.went!.at, Date.parse(at) - before < 120_000], ['v1.2.0', at, true], 'v1.2.0 starts, and it is still there')
+  deepEqual(facts(goesBack(until('ten'))), ['v1.1.0', 'v1.0.0', 'chloe', 'a person asked for it'])
+  deepEqual(facts(goesBack(until('settling').to('latest'))), ['v1.1.0', 'v1.0.0', 'chloe', 'a person asked for it'])
+  const owners = until('ten'); owners.wish = { ...release('v1.2.0'), record: 'none' }; owners.run(0.1)
+  deepEqual(facts(owners), ['v1.1.0', 'v1.0.0', OWNERS, 'the owners brought in v1.2.0'])
+  // The good version did not start, so nobody left v1.1.0.
+  equal(facts(goesBack(until('settling').to('latest'), { nextReady: false }).to('latest')), null)
+})
+
+test('The mended version comes in before the way back has ended, or even before Git names the good one again: it starts all the same, and what people left does not', () => {
+  for (const [from, at] of [['ten', 'back'], ['latest', 'returning'], ['latest', 'returned'], ['latest', 'settling'], ['latest', 'moving'], ['latest', 'latest']] as const) for (const good of [[release('v1.0.0')], []]) {
+    const world = goesBack(from === 'ten' ? until('ten') : until('settling').to('latest')), about = `${at}, Git ${good.length ? 'names' : 'never names'} the good one in between`
+    if (world.state.step !== at) world.to(at)
+    // Git still names it. The platform changes something about it meanwhile, so it has new content that nobody has refused.
+    world.wish = { ...release('v1.1.0'), id: 'v1.1.0 anew', record: 'none' }; world.run(0.1)
+    equal(world.state.left, 'v1.1.0', about)
+    for (const wish of [...good, release('v1.2.0')]) { world.wish = wish; world.run(0.1); equal(world.state.left, '', about) }
+    world.run(5)
+    deepEqual([world.state.next?.version, world.state.main!.version, world.steps.filter(step => step === 'starting').length], ['v1.2.0', 'v1.0.0', 2], about)
+  }
+})
+
+test('What people left never starts again, whatever the platform changes about it, until Git named the good version', () => {
+  for (const record of ['R-v1.1.0', 'none']) {
+    const world = goesBack(until('ten')); world.wish = { ...release('v1.1.0'), id: 'v1.1.0 anew', record }; world.run(30)
+    deepEqual([world.state.step, world.state.next, world.state.left], ['latest', null, 'v1.1.0'], record)
+  }
+})
+
+test('While somebody goes back after a release, a version that Git names too early does not end it', () => {
+  const world = goesBack(until('settling').to('latest'), { nextReady: false }); world.wish = release('v1.0.0'); world.run(1)
+  deepEqual([world.state.step, hasCalls(world.state, good)], ['returning', 'not yet'], 'the good version is not up yet')
+  world.facts = {}; world.run(5)
+  deepEqual([world.state.step, world.state.main!.version, world.state.left, hasCalls(world.state, good)], ['latest', 'v1.0.0', '', 'yes'])
+})
+
+test('Going back after a release: the calls are back when the doors have followed, and until then the words say so', () => {
+  const world = goesBack(until('settling').to('latest')).to('returned')
+  world.facts = { shared: false }; world.run(4)
+  deepEqual([world.state.step, hasCalls(world.state, good), world.said.at(-1)], ['returned', 'not yet', 'every call goes to v1.0.0'])
+  world.run(2)
+  deepEqual([hasCalls(world.state, good), world.said.at(-1)], ['not yet', 'every call should be with v1.0.0, and the doors do not follow'])
+  world.facts = {}; world.run(0.1)
+  equal(hasCalls(world.state, good), 'yes')
+  while (world.state.step !== 'latest') { world.run(0.1); equal(hasCalls(world.state, good), 'yes', world.state.step) }
+})
+
+test('The whole app is stopped while its calls go back: nobody gets one, so nobody waits for the doors, and later the good version has every call', () => {
+  for (const step of ['ten', 'moving']) {
+    const world = goesBack(until(step), { mainReady: false, shared: false })
+    world.take(ask(world.state, { id: 'y', do: 'pause', by: 'chloe' }, world.get()))
+    equal(hasCalls(world.state, good), 'yes', step)
+    world.take(ask(world.state, { id: 'z', do: 'resume', by: 'chloe' }, world.get()))
+    equal(hasCalls(world.state, good), 'not yet', step)
+    world.facts = {}; world.run(2)
+    deepEqual([world.state.step, world.state.main!.version, hasCalls(world.state, good)], ['latest', 'v1.0.0', 'yes'], step)
+  }
+  equal(hasCalls(until('ten').state, 'sha256:v1.1.0'), 'not yet', 'another version than the one that people have')
+})
+
+test('The minute of the second line is cut short only for a version that really starts then', () => {
+  const brought = (version: string): Release => ({ ...release(version), record: 'none' })
+  const seconds = (world: World): number => { const began = world.now; while (world.state.next && world.state.step === 'back') world.run(0.1); return (world.now - began) / 1000 }
+  // The owners had brought in the ill version themselves, and Git still names it.
+  const ill = latest(); ill.wish = brought('v1.1.0'); ill.to('all')
+  ok(seconds(goesBack(ill)) >= 60, 'a version that people left does not start again')
+  // They had brought in the good one, a long time ago.
+  const well = latest(); well.wish = brought('v1.0.0'); well.state = { ...well.state, main: well.wish, healthy: [well.wish] }
+  well.wish = release('v1.1.0'); goesBack(well.to('ten')); well.wish = brought('v1.0.0')
+  ok(seconds(well) >= 60, 'the good version is there already')
+  // Git still names what people left, and the platform changed something about it meanwhile.
+  const anew = goesBack(until('ten')); anew.wish = { ...brought('v1.1.0'), id: 'v1.1.0 anew' }
+  ok(seconds(anew) >= 60, 'new content of what people left does not start either')
+  // Two versions went back, one after the other, and they bring in the first of them once more.
+  const twice = goesBack(until('ten')); twice.wish = release('v1.2.0'); goesBack(twice.to('ten')); twice.wish = brought('v1.1.0')
+  ok(seconds(twice) >= 60, 'what went back does not start again before Git has named the good version')
+  // They bring in another one now. It does not wait either for a program of the old version that is down.
+  for (const [step, facts] of [['ten', {}], ['settling', { mainReady: false }]] as const) {
+    const now = goesBack(until(step), facts); now.wish = brought('v1.2.0')
+    ok(seconds(now) <= 20, step); now.run(0.1)
+    deepEqual([now.state.step, now.state.next!.version], ['starting', 'v1.2.0'], step)
+  }
+})
+
+test('A release brings a new worker and a new page, and somebody goes back: the worker stops at once, and the page answers for one minute more', () => {
+  const world = latest(), kinds = { api: 'answers', sender: 'worker' }
+  world.wish = release('v1.1.0', { ...kinds, mailer: 'worker', nightly: 'job', web: 'answers' })
+  world.to('ten')
+  const main = (name: string) => linesOf(world.state, name).main
+  deepEqual(['mailer', 'nightly', 'web'].map(main), ['mailer-v1.1.0', 'nightly-v1.1.0', 'web-v1.1.0'])
+  goesBack(world)
+  deepEqual(['mailer', 'nightly', 'web', 'api', 'sender'].map(main), [undefined, undefined, 'web-v1.1.0', 'api-v1.0.0', 'sender-v1.0.0'])
+  while (world.state.next) world.run(0.1)
+  deepEqual(['mailer', 'nightly', 'web', 'api'].map(main), [undefined, undefined, undefined, 'api-v1.0.0'])
+})
+
+test('A use of the emergency key counts as long as what it did still holds, and never for a later release', () => {
+  const at = (world: World) => new Date(world.now - 1000).toISOString()
+  const world = until('ten')
+  world.state = { ...world.state, uses: [{ do: 'back', who: 'chloe', at: at(world) }] }
+  world.take(ask(world.state, { id: '', do: 'gone-back', by: 'chloe' }, world.get())); world.run(3)
+  deepEqual([world.state.step, world.state.uses.length], ['latest', 1], 'Git still names v1.1.0')
+  world.wish = release('v1.0.0'); world.run(0.5)
+  deepEqual(world.state.uses, [])
+  const stopped = latest()
+  stopped.state = { ...stopped.state, uses: [{ do: 'stop', who: 'chloe', at: at(stopped) }] }
+  stopped.take(ask(stopped.state, { id: '', do: 'pause', by: 'chloe' }, stopped.get())); stopped.run(3)
+  equal(stopped.state.uses.length, 1)
+  stopped.take(ask(stopped.state, { id: 'r', do: 'resume', by: 'chloe' }, stopped.get())); stopped.run(0.5)
+  deepEqual(stopped.state.uses, [])
+  // It found nothing to go back to. Without it here, the next look would take the same use for a new one.
+  const none = latest()
+  none.state = { ...none.state, uses: [{ do: 'back', who: 'chloe', at: at(none) }] }
+  none.take(ask(none.state, { id: '', do: 'gone-back', by: 'chloe' }, none.get())); none.run(1)
+  deepEqual([none.state.left, none.state.uses.length], ['', 1])
+})
+
+test('In the last minute of a release the words are true: late doors have followed, and the reason for going back stays as it was said', () => {
+  const late = until('moving')
+  late.facts = { shared: false }; late.run(7)
+  equal(late.said.at(-1), 'v1.1.0 runs in both lines, and the doors do not follow. OpenRiti may be silent')
+  late.facts = {}; late.run(0.2)
+  deepEqual([late.state.step, late.said.at(-1)], ['moving', 'v1.1.0 runs in both lines. The second one goes a minute after its last call'])
+  const back = until('ten')
+  back.facts = { calls: { api: { old: count(1350, 2), fresh: count(150, 6), goal: 0.5 } } }; back.run(1.5)
+  back.facts = {}
+  while (back.state.next) { match(back.said.at(-1)!, /^every call goes back to v1\.0\.0, because api failed 6 of 150 calls/); back.run(0.1) }
+  equal(back.state.step, 'latest')
 })
 
 test('The first line cannot start the new version: it says what it waits for, and after ten minutes every call goes back', () => {
@@ -438,7 +719,7 @@ test('The first line cannot start the new version: it says what it waits for, an
   deepEqual([world.state.step, world.said.at(-1)], ['settling', 'v1.1.0 has every call, and the old copies change to it too'])
   world.run(2)
   match(world.said.at(-1)!, /every call goes back to v1.0.0, because its programs do not stay up/)
-  world.facts = {}; world.run(1)
+  world.facts = {}; world.run(2)
   deepEqual([world.state.step, world.state.main!.version, world.state.next], ['latest', 'v1.0.0', null])
   const fails = until('settling')
   fails.facts = { mainReady: false, calls: { api: { old: count(0), fresh: count(500, 20), goal: 0.5 } } }; fails.run(1)

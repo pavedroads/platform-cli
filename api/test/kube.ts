@@ -3,6 +3,10 @@ import { createServer } from 'node:http'
 import { firstState, hostsOf, placeOf, type Cell, type Release, type State, type Wish } from '../../cells/cells.ts'
 import { nameOf } from '../maps.ts'
 
+/** Every call went from one version to the one before, as the release controller writes it down. `by`: whoever asked for it. Without a name it did worse. */
+export const wentBack = (from: string, to: string, by = '', at: string | number = Date.now()): Pick<State, 'left' | 'went'> =>
+  ({ left: from, went: { from, to, by, why: by ? 'a person asked for it' : 'api failed 6 of 150 calls', at: new Date(at).toISOString() } })
+
 export class StandInKube {
   readonly maps = new Map<string, { metadata: any; data: Record<string, string> }>()
   mood: 'well' | 'off' = 'well'
@@ -46,7 +50,7 @@ export class StandInKube {
   }
   /** It runs what Git says, and it is healthy since so many minutes. */
   healthy(app: string, environment: string, minutes = 0): void {
-    this.state(app, environment, (state, wish) => ({ main: wish, next: null, step: environment === 'production' ? 'latest' : 'healthy', open: true, ill: '', held: false, since: new Date(Date.now() - minutes * 60_000).toISOString(), healthy: [wish, ...state.healthy.filter(old => old.image !== wish.image)].slice(0, 2) }))
+    this.state(app, environment, (state, wish) => ({ main: wish, next: null, step: environment === 'production' ? 'latest' : 'healthy', open: true, ill: '', left: '', since: new Date(Date.now() - minutes * 60_000).toISOString(), healthy: [wish, ...state.healthy.filter(old => old.image !== wish.image)].slice(0, 2) }))
   }
   order(app: string, environment: string): any { return JSON.parse(this.maps.get(nameOf(app, environment))?.data.ask ?? 'null') }
   private set(app: string, environment: string, data: Record<string, unknown>): void {

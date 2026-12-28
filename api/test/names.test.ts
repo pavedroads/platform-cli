@@ -4,6 +4,7 @@ import { test, type TestContext } from 'node:test'
 import { parse } from 'yaml'
 import { isApp, listOf, meantFor, namesOf, newRepository, onGitHub, ownName, withLine, withNews } from '../apps.ts'
 import { appFile, older } from './company.ts'
+import { wentBack } from './kube.ts'
 import { world } from './world.ts'
 
 const [MIDDLE, FIRST] = older('product-api-payments'), REFUNDS = older('product-api-refunds')
@@ -161,7 +162,7 @@ test('Back to a version from before the new name: every call is with the same im
   s.line(); s.rename()
   const back = await s.call('chloe-dubois', 'POST', '/v1/apps/refunds/rollback', { reason: 'INC-209' })
   assert.deepEqual([back.from, back.to], ['v1.1.0', 'v1.0.0'])
-  w.kube.state('refunds', 'production', state => ({ step: 'returned', share: 100, next: state.healthy[1], healthy: [state.healthy[1]!], held: true, asked: w.kube.order('refunds', 'production').id }))
+  w.kube.state('refunds', 'production', state => ({ step: 'returned', share: 100, next: state.healthy[1], healthy: [state.healthy[1]!], ...wentBack('v1.1.0', 'v1.0.0', 'chloe-dubois'), asked: w.kube.order('refunds', 'production').id }))
   await w.until('it ends', async () => await s.state(back.record) === 'done', () => w.approve())
   assert.deepEqual([s.production().image, s.page('v1.0.0').make_latest, s.page('v1.1.0').prerelease], [s.first.image, 'true', true])
   assert.match(s.page('v1.1.0').body, new RegExp(`\\nWent back: \\d\\d:\\d\\d, ${back.record}$`))

@@ -41,12 +41,48 @@ Once its copies are ready, Pave SHALL send a version 10%, 50%, then all calls, e
 - **WHEN** v1.1.0 has 10 of 100 calls since 06:29, and Leila opens Releases or types `pave release status refunds`
 - **THEN** they read "v1.1.0 gets 10 of 100 calls since 06:29. It failed 0 of 32 calls, and v1.0.0 0 of 320. 50 of 100 from 06:39 on at the earliest, if it does no worse than v1.0.0"
 
+#### Scenario: Nothing is left behind
+- **WHEN** v1.1.0 has taken the place of v1.0.0, or every call went back, and the second line gets no call any more
+- **THEN** its programs stay for one more minute, its unused connections close, and only then they end. No alarm rings
+
+#### Scenario: The old version falls as well
+- **WHEN** every call went back to v1.0.0, and one of its programs falls after that, or does not come up for ten minutes
+- **THEN** the release of v1.1.0 ends all the same, and a mended v1.2.0 can start
+
+#### Scenario: The old version does not come up again
+- **WHEN** the first line had v1.1.0 already, and v1.0.0 does not come up there while every call goes back
+- **THEN** every page, the run record and the team's message say that v1.1.0 may still answer, and none says that all is well
+
+#### Scenario: Only the first line hangs
+- **WHEN** Chloe goes back after the release has ended, and v1.0.0 has every call beside the old copies, which do not change to it
+- **THEN** every call stays with v1.0.0, and after ten minutes the page says that no other version can start until they do
+
+#### Scenario: Pave hears of it later
+- **WHEN** v1.1.0 does worse while Pave is off, and two owners put v1.0.0 into Git before Pave is back
+- **THEN** the record of v1.1.0 says what was measured and since when, and the team hears it
+
+#### Scenario: The mend is quicker than Git
+- **WHEN** v1.1.0 went back, and v1.2.0 is merged before Git names v1.0.0 again
+- **THEN** v1.2.0 stays in Git and starts as soon as the way back has ended, and v1.1.0 does not start again
+
 ### Requirement: One person goes back, alone, at once
 `pave release rollback` SHALL let one engineer or approver of the team, or whoever is on call, bring back one of the last two healthy versions. The calls move first, so it needs neither GitHub nor the approval machine. Only image, calls, uses, settings, secrets and schedule go back. The database stays, so a version must work with the tables of the next one. The older version is Latest again, and the page of the newer one says when, with the number, such as INC-209.
 
 #### Scenario: 03:12
 - **WHEN** refunds v1.2.0 fails 4 in 100 calls, and Chloe, on call, types `pave release rollback refunds --reason INC-209`
 - **THEN** within 5 minutes every call is with v1.1.0 (R-1093)
+
+#### Scenario: The doors do not follow
+- **WHEN** Chloe goes back, and the doors follow only after 17 minutes
+- **THEN** the record stays open, says so with the way by hand, and says that the calls went back once they did
+
+#### Scenario: The emergency key, while Pave is off
+- **WHEN** Chloe goes back with the emergency key, and then stops the app with it
+- **THEN** Pave takes both over once it runs again, writes a record in their name for each, and no call goes to the version that they left
+
+#### Scenario: Two owners were quicker
+- **WHEN** v1.1.0 goes back while Pave is off, and two owners bring in v1.1.1 by hand
+- **THEN** Pave leaves v1.1.1 in Git, and the record of v1.1.0 says that they brought it in
 
 ### Requirement: The README opens with who calls whom
 The README SHALL open with a drawing of Pave's programs, the note in which they meet, and where a yes comes from. It SHALL have a box for every program that `main.ts` can start, and each box SHALL lead to its folder.

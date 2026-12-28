@@ -1,6 +1,7 @@
 // To every customer: Pave checks, freezes the draft, asks for the yes with a pull request, puts the tag on what was agreed, and watches the calls move.
 import { parse } from 'yaml'
-import type { Cell } from '../cells/cells.ts'
+import { OWNERS, type Cell, type Went } from '../cells/cells.ts'
+import { goodOne, mayStill, returns, stillNamed, whyBack } from '../releases/releases.ts'
 import { changesOf, readersOf, type Named } from './changed.ts'
 import { bring, type Change, close } from './changes.ts'
 import { cellOf, cellText, differences } from './cell.ts'
@@ -13,7 +14,7 @@ import { PAGE, findingsOf, inWords, notSigned, ruleOf, saidOf } from './scanner.
 import { limit, No } from './no.ts'
 import { nobodyCalls, reached } from './reach.ts'
 import { cellPath, isPractice, type Pave } from './pave.ts'
-import { called, full, list, personBehind, short, type Org } from './rights.ts'
+import { called, full, list, personBehind, short, whose, type Org } from './rights.ts'
 import { told } from './stands.ts'
 import { End, type Handler, type Job } from './steps.ts'
 import { tellBack, tellFew, tellSteps, tookBack } from './tell.ts'
@@ -184,21 +185,33 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     // The release controller goes on when Pave is away. A line has the time in which Pave read the step, so an older step says since when it is so.
     // Not the time of its last words: within one step they go on, such as how many calls it still waits for.
     const since = state && Date.now() - Date.parse(state.since) > 20_000 ? state.since : undefined
-    if (state && ours && now !== kept.now) job.say('pave-releases', 'calls', { version, step: state.step, share: state.main?.image === image && !state.next ? 100 : state.share, ...(stand?.says ? { text: stand.says.text } : {}), ...(since ? { since } : {}) })
+    // While somebody goes back after the release had ended, each step means the other version.
+    if (state && ours && !returns(state) && now !== kept.now) job.say('pave-releases', 'calls', { version, step: state.step, share: state.main?.image === image && !state.next ? 100 : state.share, ...(stand?.says ? { text: stand.says.text } : {}), ...(since ? { since } : {}) })
     if (state?.step === 'latest' && state.main?.image === image) return { done: {} }
-    const mine = ours || kept.mine, over = mine && !ours && stand!.wish.release.image !== image
-    if (state?.main && state.main.image !== image && (state.held || over)) {
-      const [byHand] = await pave.records.sql<{ record: string; person: string }[]>`select record, person from records where ask = 'rollback' and app = ${app} and asked_at > ${job.row.asked_at} order by asked_at desc limit 1`
-      if (byHand) throw new End('gone-back', tookBack(await pave.org(), byHand, state.main.version), { record: byHand.record, to: state.main.version })
-      if (Date.parse(state.key ?? '') > job.row.asked_at.getTime()) return { wait: 5, for: 'Pave, which writes down what the emergency key did', keep: { ...kept, now, mine } }
-      // Since when every call is back, as the cluster says it. Pave may hear of it later, and it writes the rest down when Git is right again.
-      const back: string = kept.back ?? state.since
-      if (!kept.told) await tellBack(pave, job, version, state.main.version, back, stand?.says?.text)
-      const turn = await bring(pave.github, job, await goBack(pave, app, state.main, [`${version} did worse than ${state.main.version}, so every call went back by itself.`]))
-      if ('wait' in turn) return { ...turn, keep: { ...kept, now, mine, told: true, back } }
-      await wentBack(pave, app, version, job.record, back)
-      throw new End('gone-back', stand?.says?.text ?? `${version} did worse than ${state.main.version}`, { to: state.main.version, since: back }, 'pave-releases')
+    const mine = ours || kept.mine, named = stand?.wish.release, over = mine && !ours && named!.image !== image, last = state?.went
+    // Every call went to another version. The release controller keeps because of whom, why, and since when, also while Pave is off. Its words go on.
+    const went: Went | undefined = kept.went ?? (last && last.from === version && Date.parse(last.at) > job.row.asked_at.getTime() ? last : undefined)
+    if (went?.by && went.by !== OWNERS) {
+      const org = await pave.org(), [byHand] = await pave.records.sql<{ record: string; person: string; to: string }[]>`
+        select r.record, r.person, e.data->>'to' as to from records r join entries e on e.record = r.record and e.n = 1
+        where r.ask = 'rollback' and r.app = ${app} and r.asked_at > ${job.row.asked_at} and e.data->>'from' = ${version} order by r.asked_at desc limit 1`
+      if (byHand) throw new End('gone-back', tookBack(org, byHand, byHand.to), { record: byHand.record, to: byHand.to })
+      // The emergency key. Pave writes down who used it, as long as Git still names the version that they left.
+      if (stillNamed(state!, named!) && state!.uses.some(use => use.do === 'back')) return { wait: 5, for: 'Pave, which writes down what the emergency key did', keep: { ...kept, now, mine } }
+      const person = whose(org, went.by)
+      throw new End('gone-back', tookBack(org, { person }, went.to), { to: went.to, since: went.at, person })
     }
+    if (went && !went.by) {
+      if (!kept.went) await tellBack(pave, job, went, state && mayStill(state))
+      // Somebody may have been quicker, and Git names another version already. Then that one stays.
+      if (kept.went || stillNamed(state!, named!)) {
+        const good = kept.good ?? goodOne(state!)!, turn = await bring(pave.github, job, await goBack(pave, app, { from: version, to: good }, [`${version} did worse than ${went.to}, so every call went back by itself.`]))
+        if ('wait' in turn) return { ...turn, keep: { ...kept, now, mine, went, good: { version: good.version, image: good.image } } }
+      }
+      await wentBack(pave, app, version, job.record, went.at)
+    }
+    if (went) throw new End('gone-back', whyBack(went), { to: went.to, since: went.at }, 'pave-releases')
+    if (over) throw new End('gone-back', named!.record === 'none' ? `Two owners brought in ${named!.version} by hand` : `${named!.version} took its place`, { to: named!.version })
     const few = !!state?.main && state.next?.image === image && / calls in a day\. An approver has to say/.test(stand?.says?.text ?? '')
     if (few && kept.few !== state.step) await tellFew(pave, job, version, state.main!.version, state.step, stand!.says!.text)
     // A first version that does not come up waits without an end. Its team can mend it, so they read where to look, and the next version takes its place.
@@ -228,8 +241,8 @@ export async function wentBack(pave: Pave, app: string, version: string, record:
 }
 const bare = (body: string): string => body.replace(/\n*^Run record: .*$/gm, '').trimEnd()
 
-/** Git names again what runs. Only the version, calls, uses, settings, secrets and schedule go back, the rest stays. */
-export async function goBack(pave: Pave, app: string, to: { version: string; image: string }, why: string[]): Promise<Change> {
+/** Git names again what runs. Only the version, calls, uses, settings, secrets and schedule go back, the rest stays. When Git names another version than the one that people left, such as a mended one, all of it stays. */
+export async function goBack(pave: Pave, app: string, { from, to }: { from: string; to: { version: string; image: string } }, why: string[]): Promise<Change> {
   const path = cellPath(app, 'production'), old = await cellWith(pave, path, to.image)
   return {
     repository: 'platform-deployments', title: `Go back to ${app} ${to.version} in production`, text: [...why, '', `Image ${to.image}.`], waits: 'the check of the approval service',
@@ -237,7 +250,7 @@ export async function goBack(pave: Pave, app: string, to: { version: string; ima
       const text = await main(path)
       if (text === undefined || !old) throw new End('failed', `There is no cell file of ${to.version} to go back to`)
       const now = parse(text) as Cell
-      return { [path]: now.image === to.image ? text : cellText(back(now, old)) }
+      return { [path]: now.image === to.image || now.version !== from ? text : cellText(back(now, old)) }
     },
     message: async () => `Back to image ${to.image}.`,
   }

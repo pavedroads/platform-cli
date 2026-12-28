@@ -5,6 +5,7 @@ import { parse } from 'yaml'
 import { cellOf, cellText, readApp } from '../cell.ts'
 import { VERSIONS, appFile } from './company.ts'
 import { afterEachChange, ask, ended, titles, what } from './killing.ts'
+import { wentBack } from './kube.ts'
 import { world } from './world.ts'
 
 test('A release and the way back, killed after each change: one request, one tag, one page, one order, and the old version is there', async t => {
@@ -37,7 +38,7 @@ test('A release and the way back, killed after each change: one request, one tag
   const onTheWay = afterEachChange(w, life)
   const back = (await ask(w, life, 'chloe-dubois', '/v1/apps/refunds/rollback', { reason: 'INC-209' })).body.record
   await w.until('the order', () => w.kube.order('refunds', 'production')?.id === `${back}-1`, undefined, 25)
-  w.kube.state('refunds', 'production', state => ({ main: state.healthy[1]!, next: null, step: 'returned', held: true, asked: `${back}-1`, healthy: [...state.healthy].reverse() }))
+  w.kube.state('refunds', 'production', state => ({ main: state.healthy[1]!, next: null, step: 'returned', ...wentBack('v1.1.0', 'v1.0.0', 'chloe-dubois'), asked: `${back}-1`, healthy: [...state.healthy].reverse() }))
   await w.until('it ends', async () => (await records.row(back))!.state === 'done', () => w.approve(), 25)
   assert.deepEqual(await what(records, back), ['asked', 'ordered', 'calls-went-back', 'told', 'git-names-it', 'latest', 'done'])
   assert.deepEqual((await what(records, two.record)).slice(-2), ['done', 'went-back-later'], 'the record of the release says it once')
