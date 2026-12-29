@@ -84,6 +84,7 @@ export type State = {
   was: Record<string, number>          // of 100 calls, how many the old version failed before it lost them
   wasSlow: Record<string, number>      // the seconds in which it answered 95 of 100 of them
   healthy: Release[]                   // what ran healthy, newest first: see `remember`
+  ended: Release | null                // of the version whose release ended last, the components whose copies end with it: see `spareOf`
   refused: string[]                    // releases that did worse. They stay away until Git named what runs
   left: string                         // the version that people left, as long as Git still names it. No content of it starts again
   went: Went | null                    // the last time that every call went back
@@ -98,7 +99,7 @@ export type State = {
 export function firstState(now: string): State {
   return {
     main: null, next: null, step: 'new', since: now, ill: '', mute: false, falls: 0, unanswered: false, share: 0, open: false, mainHasNext: false, mainMayHave: '', workers: 'old',
-    was: {}, wasSlow: {}, healthy: [], refused: [], left: '', went: null, goOn: false, paused: [], lines: [], runs: {}, asked: '', uses: []
+    was: {}, wasSlow: {}, healthy: [], ended: null, refused: [], left: '', went: null, goOn: false, paused: [], lines: [], runs: {}, asked: '', uses: []
   }
 }
 
@@ -341,17 +342,19 @@ export const only = (cell: Cell, keep: (name: string) => boolean): Cell => {
   return { ...cell, components: some(cell.components), resources: some(cell.resources) }
 }
 
-/** Which frozen release each line of one component runs now. Both programs ask this, so they can't disagree. */
-export function linesOf(state: State, name: string): { kind: string; main?: string; next?: string; changes: boolean } {
+/** Which frozen release each line of one component runs now. Both programs ask this, so they can't disagree. `rests`: the main line runs nothing any more, and keeps this one without a copy. */
+export function linesOf(state: State, name: string): { kind: string; main?: string; next?: string; rests?: string; changes: boolean } {
   const old = state.main?.parts[name], fresh = state.next?.parts[name]
-  const kind = (fresh ?? old ?? state.healthy.map(r => r.parts[name]).find(p => p))?.kind ?? ''
+  const kind = (fresh ?? old ?? [...state.healthy, state.ended].map(r => r?.parts[name]).find(p => p))?.kind ?? ''
   const changes = !!old && !!fresh && old.main !== fresh.main
   const moved = state.mainHasNext || (kind === 'worker' && state.workers === 'new') || (kind === 'job' && state.share === 100)
   // What only the new version has runs in the main line. After going back it does no more work. What answers calls stays, or its connections would be left behind, and nobody takes it away later yet (tasks.md, 6.6).
   const alone = !old && !(state.step === 'back' && ['worker', 'job'].includes(kind))
   const main = state.next && (moved || alone) ? fresh : old
   const beside = changes && kind !== 'job' && (kind !== 'worker' || state.workers === 'one')
-  return { kind, main: main?.main, next: beside ? fresh!.next : undefined, changes }
+  // A program that is told to end runs on for up to a minute, and its network rules go with its line. So the line goes only when the release has ended. A job has no copies to take away, so its line goes at once.
+  const rests = main || kind === 'job' ? undefined : old ?? fresh
+  return { kind, main: main?.main, next: beside ? fresh!.next : undefined, rests: rests?.main, changes }
 }
 
 /** One version can have several releases: when the platform changes a type, the store of images or the address of a partner, the same version gets new content. */
@@ -369,24 +372,27 @@ export function former(state: State): Release | undefined {
   return others.find(r => !here.some(h => sameVersion(h, r))) ?? others[0]
 }
 
-/** What the second line holds without a copy, so that a person can go back in the cell itself while nobody else answers. */
+/**
+ * What the second line holds without a copy, so that a person can go back in the cell itself while nobody else answers.
+ * When there is nothing to go back to, it holds what it ran last: those copies still end, and they need its network rules. `backOf` never offers that one.
+ */
 function spareOf(state: State, name: string): string | undefined {
   const { main, changes } = linesOf(state, name)
   const good = changes && main === state.next!.parts[name].main ? state.main : former(state)
-  return good?.parts[name]?.next || undefined
+  return (good?.parts[name] ?? (state.main?.parts[name] && state.ended?.parts[name]))?.next || undefined
 }
 
 /** The line with the good version of each component, for whoever goes back by hand. It stands on the cell. Empty: there is nothing to go back to. */
 export function backOf(state: State): Record<string, 'main' | 'next'> {
   if (state.mainHasNext) return {}
   const good = state.next && state.step !== 'returning' && state.step !== 'returned' ? state.main : former(state) ?? state.next
-  const lines = namesIn(state).filter(name => good?.parts[name]?.next).map(name => [name, linesOf(state, name).main === good!.parts[name].main ? 'main' : 'next'])
+  const lines = namesIn(state).filter(name => good?.parts[name]?.next).map(name => { const { main, rests } = linesOf(state, name); return [name, (main ?? rests) === good!.parts[name].main ? 'main' : 'next'] })
   return lines.every(([, line]) => line === 'main') && !state.next ? {} : Object.fromEntries(lines)
 }
 
-/** Every component that runs, or that ran in one of the last healthy releases. */
+/** Every component that runs, that ran in one of the last healthy releases, or that ended with the last one. */
 export function namesIn(state: State): string[] {
-  return [...new Set([state.next, state.main, ...state.healthy].flatMap(r => Object.keys(r?.parts ?? {})))].sort()
+  return [...new Set([state.next, state.main, ...state.healthy, state.ended].flatMap(r => Object.keys(r?.parts ?? {})))].sort()
 }
 
 /** Everything that is true in one place: copies, sizes, doors and owner from the cell file of today, and the releases from the state. */
@@ -395,9 +401,9 @@ export function bind(cell: Cell, wish: Release, state: State, shared: Shared, pl
   const { app, environment } = cell, { project } = place
   const add = (kind: string, name: string, spec: unknown) => { out.push({ apiVersion: API, kind, metadata: meta(name, app), spec }) }
 
-  // Who uses what: today's file, and every version that runs or that somebody may go back to.
+  // Who uses what: today's file, every version that runs, ends or that somebody may go back to.
   const before = former(state)
-  const running = [state.main, state.next, before, wish].filter(r => !!r)
+  const running = [state.main, state.next, before, state.ended, wish].filter(r => !!r)
   const users = (resource: string, kind?: string) =>
     [...new Set(running.flatMap(r => Object.entries(r.parts)).filter(([, p]) => p.uses.includes(resource) && (!kind || p.kind === kind)).map(([n]) => `${project}-${n}`))].sort()
   const logins = Object.entries(cell.resources ?? {}).flatMap(([name, store]) => users(name).map(user => {
@@ -432,7 +438,7 @@ export function bind(cell: Cell, wish: Release, state: State, shared: Shared, pl
 
   for (const name of namesIn(state)) {
     const part = cell.components[name] ?? { type: '', copies: 1 }, callers = callersOf(cell, name, part)
-    const { kind, main, next } = linesOf(state, name)
+    const { kind, main, next, rests } = linesOf(state, name)
     const full = `${project}-${name}`, owner = { projectName: project, componentName: full }
     const paused = [...state.paused, ...pausedIn(cell)].some(one => one === '*' || one === name)
     if (part.secrets?.length && environment !== 'preview') {
@@ -446,9 +452,9 @@ export function bind(cell: Cell, wish: Release, state: State, shared: Shared, pl
       : { ...base, copies, open: state.open, callers, keys: callers.length > 0 ? shared.keys?.[place.production ? 'production' : 'nonprod'] ?? '' : '', places: place.callsFrom }
     // A job that is paused stops at once, so its clock goes away with the run.
     add('ReleaseBinding', `${full}-${environment}`, {
-      owner, environment, releaseName: main, state: main && !(paused && kind === 'job') ? 'Active' : 'Undeploy', componentTypeEnvironmentConfigs: config
+      owner, environment, releaseName: main ?? rests, state: (main || rests) && !(paused && kind === 'job') ? 'Active' : 'Undeploy', componentTypeEnvironmentConfigs: rests ? { ...config, copies: 0 } : config
     })
-    // The second line: the new version during a release, and between two releases the version before, without a copy.
+    // The second line: the new version during a release, and between two releases the version before, or the one that went back, without a copy.
     const spare = spareOf(state, name), last = state.main?.parts[name]?.next
     if (place.production && (next || spare || last)) {
       add('ReleaseBinding', `${full}-next-${environment}`, {

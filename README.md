@@ -76,7 +76,7 @@ node cells/show.ts ../parts refunds production
 
 A new version starts beside the old one. Once its copies are ready it gets 10 of 100 calls, then 50, then all. Each step takes at least ten minutes and 200 calls. If the calls come too slowly, an approver may let it go on without them. With every call it stays for half an hour before it is Latest. While as many apps release as the clusters can carry, the next one waits and says for whom.
 
-Every call goes back by itself when the new version does worse than the old one, when its programs do not stay up, or when no figures arrive for five minutes. Worse means: at least 3 failed calls and more than twice the old version's share of them, or slower than its goal and more than one and a half times as slow as the old version. That is looked at for the whole step, and for the last five minutes by themselves.
+Every call goes back by itself when the new version does worse than the old one, when its programs do not stay up, or when no figures arrive for five minutes. Worse means: at least 3 failed calls and more than twice the old version's share of them, or at least 10 answers and more than 1 in 10 later than the goal, and one and a half times as slow as the old version. That is looked at for the whole step, and for the last five minutes by themselves. So a bank that is late for 2 of 100 calls of both versions sends nobody back.
 
 One person can go back at any time, without a yes, without GitHub and without figures. They get the version before, also when the platform changed something about today's version in between.
 

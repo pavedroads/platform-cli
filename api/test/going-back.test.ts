@@ -11,7 +11,7 @@ import { nameOf } from '../maps.ts'
 import { VERSIONS, appFile } from './company.ts'
 import { world } from './world.ts'
 
-const good = { all: 1350, bad: 2, slow: 0.1 }, fine = { all: 250, bad: 0, slow: 0.1 }, worse = { all: 150, bad: 6, slow: 0.1 }
+const good = { all: 1350, bad: 2, slow: 0.1, late: 0 }, fine = { all: 250, bad: 0, slow: 0.1, late: 0 }, worse = { all: 150, bad: 6, slow: 0.1, late: 0 }
 const cell = (version: string, digit: number, record = 'R-900') => cellText(cellOf({ app: readApp(appFile()), environment: 'production', version, image: `sha256:${String(digit).repeat(64)}`, record, versions: parse(VERSIONS)['v1.3.0'] }))
 
 /** refunds in production: all but the last of these versions came out well, and the last one is on its way. */
