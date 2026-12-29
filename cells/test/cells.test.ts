@@ -62,6 +62,37 @@ test('The version before stays in the cell without a copy, so a person can go ba
   deepEqual(weights(all, 'refunds-api-production'), [100, 0])
 })
 
+test('After going back the second line stays without a copy, and so do the logins of its last calls. Nobody is offered that version', () => {
+  const old = refunds({}, '1'), left = refunds({}, '2'), good = frozen(old), went = frozen(left)
+  left.components.api.uses = ['refund-asked', 'papers']; left.resources!.papers = { type: 'files 1.1.0' }
+  const ended = frozen(left), state: State = { ...running(old), ended }, git = refunds({ resources: left.resources }, '1')
+  const line = (state: State, name: string) => { const { releaseName, state: is, componentTypeEnvironmentConfigs: { copies } } = one(objects(git, state), 'ReleaseBinding', `refunds-${name}-next-production`); return [releaseName, is, copies] }
+  deepEqual(line(state, 'api'), [ended.parts.api.next, 'Active', 0])
+  deepEqual(line({ ...state, paused: ['*'], step: 'retired', open: false }, 'api'), [ended.parts.api.next, 'Active', 0])
+  const users = (state: State) => one(objects(git, state), 'ResourceReleaseBinding', 'refunds-papers-production').resourceTypeEnvironmentConfigs.users
+  deepEqual([users(state), users(running(old))], [['refunds-api'], []], 'Git names the good version again, and the last copies still read their papers')
+  equal(one(objects(git, state), 'ProjectReleaseBinding', 'refunds-production').environmentConfigs.back, '{}')
+  // As soon as there is an earlier healthy version, the line holds that one again.
+  const before = frozen(refunds({}, '3'))
+  deepEqual(line({ ...state, healthy: [good, before] }, 'api'), [before.parts.api.next, 'Active', 0])
+  notEqual(went.id, ended.id)
+})
+
+test('A state from before `ended` was kept: no line comes or goes when Pave itself gets a new version', () => {
+  const { ended, ...before } = running(refunds()), state = before as State
+  equal(ended, null)
+  for (const name of ['api', 'sender']) equal(one(objects(refunds(), state), 'ReleaseBinding', `refunds-${name}-next-production`).state, 'Undeploy')
+  equal(JSON.stringify(objects(refunds(), state)), JSON.stringify(objects(refunds(), running(refunds()))))
+})
+
+test('A worker that the new version has no more: whoever goes back by hand finds the old one in the first line, without a copy', () => {
+  const old = refunds({}, '1'), cell = refunds({}, '2')
+  delete cell.components.sender
+  const all = objects(cell, { ...running(old), next: frozen(cell), step: 'fifty', share: 50, workers: 'new' }), { releaseName, state, componentTypeEnvironmentConfigs: { copies } } = one(all, 'ReleaseBinding', 'refunds-sender-production')
+  deepEqual([releaseName, state, copies], [frozen(old).parts.sender.main, 'Active', 0])
+  deepEqual(JSON.parse(one(all, 'ProjectReleaseBinding', 'refunds-production').environmentConfigs.back), { api: 'main', sender: 'main' })
+})
+
 test('The cell says which line holds the good version', () => {
   const old = refunds({}, '1'), cell = refunds({}, '2'), fresh = frozen(cell), back = (state: State) => {
     const spec = one(objects(cell, state), 'ProjectReleaseBinding', 'refunds-production')

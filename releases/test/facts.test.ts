@@ -2,7 +2,7 @@ import { deepEqual, equal, match, ok } from 'node:assert/strict'
 import { test } from 'node:test'
 import { placeOf, wishOf } from '../../cells/cells.ts'
 import type { Release, State, Thing } from '../../cells/cells.ts'
-import { callsOf, figuresCome, runOf, standingOf } from '../facts.ts'
+import { callsOf, figuresCome, laterThan, runOf, standingOf } from '../facts.ts'
 import type { Seen } from '../facts.ts'
 import { worse } from '../releases.ts'
 import { cellNamespace } from '../../cells/names.ts'
@@ -132,15 +132,15 @@ test('One copy of three is away: OpenRiti calls the program ill, and all the sam
 
 test('The questions name both lines, the time of the step, and the end that counts', async () => {
   const asked: string[] = []
-  const answers: [string, number][][] = [[['refunds-api', 1350], ['refunds-api-next', 150]], [['refunds-api', 2], ['refunds-api-next', 6]], [['refunds-api', 2]], [], [['refunds-api-next', 4]], [['refunds-api', 0.2], ['refunds-api-next', NaN]]]
+  const answers: [string, number, le?: string][][] = [[['refunds-api', 1350], ['refunds-api-next', 150]], [['refunds-api', 2], ['refunds-api-next', 6]], [['refunds-api', 2]], [], [['refunds-api-next', 4]], [['refunds-api', 0.2], ['refunds-api-next', NaN]], [['refunds-api', 1350, '+Inf'], ['refunds-api-next', 150, '+Inf'], ['refunds-api', 1330, '0.5'], ['refunds-api-next', 147, '0.5']]]
   const calls = await callsOf(state, wish, new Date('2026-12-25T01:05:00Z'), async query => {
     asked.push(query)
-    return answers[asked.length - 1].map(([line, value]) => ({ labels: { line }, value }))
+    return answers[asked.length - 1].map(([line, value, le]) => ({ labels: { line, ...(le ? { le } : {}) }, value }))
   })
-  deepEqual(calls, { api: { old: { all: 1350, bad: 2, slow: 0.2 }, fresh: { all: 154, bad: 10, slow: 0 }, goal: 0.5 } })
+  deepEqual(calls, { api: { old: { all: 1350, bad: 2, slow: 0.2, late: 20 }, fresh: { all: 154, bad: 10, slow: 0, late: 3 }, goal: 0.5 } })
   match(asked[0], /destination_pod=~"\(refunds-api\|refunds-api-next\)-\[a-z0-9\]\+-\[a-z0-9\]\{5\}"/)
   match(asked[0], /offset 300s/)
-  deepEqual(asked.map(question => /reporter="(server|client)"|(envoy)/.exec(question)!.slice(1).join('')), ['server', 'server', 'server', 'client', 'envoy', 'server'])
+  deepEqual(asked.map(question => /reporter="(server|client)"|(envoy)/.exec(question)!.slice(1).join('')), ['server', 'server', 'server', 'client', 'envoy', 'server', 'server'])
   match(asked[4], new RegExp(`envoy_cluster_name=~"${cellNamespace('refunds', 'production')}/\\(refunds-api\\|refunds-api-next\\)_`))
   const name = new RegExp('^(.+)-[a-z0-9]+-[a-z0-9]{5}$')
   deepEqual(['refunds-api-7d4b9c-x2x4z', 'refunds-api-next-7d4b9c-x2x4z'].map(pod => pod.match(name)![1]), ['refunds-api', 'refunds-api-next'])
@@ -205,8 +205,20 @@ test('While the new one starts, the last five minutes say how the old one does',
 test('The time of 95 of 100 calls comes from the steps of the counter', async () => {
   const start = Date.parse(state.since) / 1000, cell = cellNamespace('refunds', 'production')
   const step = (le: string, value: number) => ({ labels: { __name__: 'hubble_http_request_duration_seconds_bucket', destination_namespace: cell, destination_pod: NEW, reporter: 'server', le }, points: [[start + 60, value]] as [number, number][] })
-  const { api } = await callsOf(state, wish, new Date((start + 60) * 1000), async query => answer(query, [step('0.1', 80), step('0.5', 100), step('+Inf', 100)], start + 60))
-  equal(api.fresh.slow.toFixed(3), '0.400')
+  const counted = async (goal: number) => (await callsOf(state, { ...wish, goals: { api: goal } }, new Date((start + 60) * 1000), async query => answer(query, [step('+Inf', 103), step('0.1', 80), step('0.5', 100), step('1.0', 103)], start + 60))).api.fresh
+  const fresh = await counted(0.5)
+  equal(fresh.slow.toFixed(3), '0.457')
+  equal(fresh.late, 3)
+  equal((await counted(0.3)).late, 3, 'the 20 answers between 0.1 and 0.5 seconds may all have been in time')
+})
+
+test('How many answers came later than the goal: the counter knows only its own steps, and an app may promise any time', () => {
+  // 100 answers in 0.02 seconds, 40 between a quarter and half a second, and 10 that took two seconds.
+  const steps: [number, number][] = [[Infinity, 150], [0.01, 0], [0.025, 100], [0.25, 100], [0.5, 140], [1, 140], [2.5, 150], [5, 150], [10, 150]], late = (goal: number) => laterThan(goal, steps)
+  deepEqual([late(0.5), late(1), late(0.75)], [10, 10, 10], 'nobody took between half a second and one')
+  deepEqual([late(0.25), late(0.3), late(0.4)], [50, 10, 10], 'nobody can say which of the 40 took longer than 0.3 seconds, so none of them counts')
+  deepEqual([late(0.005), late(2), late(2.5)], [150, 0, 0])
+  deepEqual([laterThan(12, [[10, 90], [Infinity, 100]]), laterThan(3600, steps), laterThan(0.5, [])], [0, 0, 0], 'past its last step nobody can say, and without a call nobody was late')
 })
 
 test('Figures come when every node was heard in the last five minutes', async () => {
@@ -234,7 +246,7 @@ test('After five minutes of a step, the last five minutes are counted by themsel
   const asked: string[] = [], { api } = await callsOf({ ...state, step: 'all', share: 100 }, wish, new Date(end * 1000), async query => { asked.push(query); return answer(query, [...counters.series.values()], end) })
   deepEqual([api.fresh.all, api.fresh.bad, api.lately!.fresh.bad], [13000, 40, 40])
   ok(api.lately!.fresh.all <= 2500 && api.lately!.fresh.all >= 2000)
-  equal(asked.length, 12)
+  equal(asked.length, 14)
   match(worse({ api }, { was: { api: 0.2 }, wasSlow: {} })!, /failed 40 of 2/)                                        // 40 of 13,000 alone would not be worse than 2 of 1,000
 })
 

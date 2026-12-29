@@ -1,8 +1,9 @@
 // Plays releases against a clock of its own. Every test has the name of a scenario.
-import { deepEqual, equal, match, ok } from 'node:assert/strict'
+import { deepEqual, equal, match, ok, throws } from 'node:assert/strict'
 import { test } from 'node:test'
-import { firstState, linesOf, OWNERS, shareOf } from '../../cells/cells.ts'
-import type { Release, State } from '../../cells/cells.ts'
+import { bind, firstState, linesOf, OWNERS, placeOf, shareOf } from '../../cells/cells.ts'
+import type { Cell, Release, State } from '../../cells/cells.ts'
+import { frozen, refunds, shared } from '../../cells/test/world.ts'
 import { ask, elsewhere, fromGit, hasCalls, mayStill, production, worse } from '../releases.ts'
 import type { Calls, Count, Facts, Turn } from '../releases.ts'
 import { factsOf } from './facts-of.ts'
@@ -11,7 +12,8 @@ const release = (version: string, kinds: Record<string, string> = { api: 'answer
   id: version, version, image: `sha256:${version}`, record: `R-${version}`,
   parts: Object.fromEntries(Object.entries(kinds).map(([name, kind]) => [name, { kind, main: `${name}-${version}`, next: `${name}-next-${version}`, uses: [] }]))
 })
-const count = (all: number, bad = 0, slow = 0.1): Count => ({ all, bad, slow })
+/** Whoever needs more than half a second for 95 of 100 answers has 1 in 5 that is late, unless a test says something else. */
+const count = (all: number, bad = 0, slow = 0.1, late = slow > 0.5 ? all / 5 : 0): Count => ({ all, bad, slow, late })
 
 /** A small world: it says yes to everything, unless a test changes that. */
 class World {
@@ -400,6 +402,12 @@ test('One failed call is not worse, and slow is worse only beside the old one an
   equal(worse(calls(count(1000, 50), count(200, 11)), before), null)
   equal(worse(calls(count(1000, 0, 0.6), count(200, 0, 0.7)), before), null)
   match(worse(calls(count(1000, 0, 0.2), count(200, 0, 0.7)), before)!, /0.70 seconds/)
+  // Slow needs at least 10 late answers, and more than 1 in 10 of all.
+  const late = (fresh: Count, old = count(540, 0, 0.02, 11)) => worse(calls(old, fresh), before) !== null
+  deepEqual([late(count(52, 0, 1.2, 9)), late(count(52, 0, 1.2, 10)), late(count(10, 0, 2.4, 10)), late(count(100, 0, 1.7, 10)), late(count(99, 0, 1.7, 10))], [false, true, true, false, true])
+  equal(late(count(200, 0, 2.4, 200), count(1800, 0, 2, 1800)), false, 'the old one is as late')
+  equal(late(count(200, 0, 2.4, 200), count(1800, 0, 0.6, 1800)), true, 'it is late as well, and four times as quick')
+  equal(worse({ api: { old: count(9000, 0, 0.02), fresh: count(1000, 0, 0.02, 40), goal: 0.5, lately: { old: count(900, 0, 0.02), fresh: count(100, 0, 2.2, 40) } } }, before)?.slice(0, 14), 'api needs 2.20', 'the last five minutes count by themselves')
   match(worse(calls(count(0), count(300, 30)), { ...before, was: { api: 0.1 } })!, /failed 30 of 300 calls, and the old one 0.1 of 100 before/)
 })
 
@@ -421,6 +429,32 @@ test('It begins to fail in minute 24 of the half hour with every call: it goes b
   }
   deepEqual([world.state.step, world.state.main!.version], ['back', 'v1.0.0'])
   ok(world.now - began < 5 * 60_000)
+})
+
+/** The new version gets so many calls a minute, and each `every`th answer takes two seconds. The old one gets nine times as many, and 2 of 100 are late. */
+function bankIsLate(world: World, calls: number, every: number, first = every): void {
+  const look = (minutes: number) => {
+    const all = Math.floor(calls * minutes), late = Math.floor((all - first) / every) + 1, part = late / all, old = 9 * all
+    return { old: count(old, 0, 0.02, old / 50), fresh: count(all, 0, part > 0.05 ? 1 + 1.5 * (1 - 0.05 / part) : 0.02, late) }
+  }
+  world.facts = { calls: { api: { ...look((world.now + 10_000 - Date.parse(world.state.since)) / 60_000), goal: 0.5 } } }
+}
+
+test('The bank answers late for 2 of 100 payments of both versions, and early in the step for 3 of 52: the new version is as good, and stays', () => {
+  const world = until('ten')
+  world.facts = { calls: { api: { old: count(470, 0, 0.02, 9), fresh: count(52, 0, 1.2, 3), goal: 0.5 } } }; world.run(3)
+  equal(world.state.step, 'ten')
+  while (world.state.step === 'ten') { bankIsLate(world, 21, 50, 3); world.run(0.1) }
+  deepEqual([world.state.step, world.state.left], ['fifty', ''])
+})
+
+test('A version that is really slower goes back within its first step, with 14 calls a minute: when every answer is late after a minute, half of them after two, and 1 in 5 after four', () => {
+  for (const [every, minutes] of [[1, 1], [2, 2], [5, 4]] as const) {
+    const world = until('ten'), began = world.now
+    while (world.state.step === 'ten') { bankIsLate(world, 14, every); world.run(0.1) }
+    deepEqual([world.state.step, world.state.left], ['back', 'v1.1.0'])
+    ok(world.now - began <= minutes * 60_000, `1 in ${every}: ${(world.now - began) / 1000} s`)
+  }
 })
 
 test('Slower than the goal and faster than the old one: it stays, also when the old one has no call any more', () => {
@@ -469,7 +503,7 @@ test('A release leaves nothing behind: the second line loses its calls first, an
 })
 
 /** Somebody goes back now, and this is what the cluster says from then on. */
-const goesBack = (world: World, facts: Partial<Facts> = {}): World => { world.take(ask(world.state, { id: 'x', do: 'rollback', by: 'chloe' }, world.get())); world.facts = facts; return world }
+const goesBack = <W extends World>(world: W, facts: Partial<Facts> = {}): W => { world.take(ask(world.state, { id: 'x', do: 'rollback', by: 'chloe' }, world.get())); world.facts = facts; return world }
 const good = 'sha256:v1.0.0'
 
 test('The old version falls after its calls are back: this release ends all the same, and a mended version can start', () => {
@@ -811,6 +845,97 @@ test('A release brings a new worker and a new page, and somebody goes back: the 
   deepEqual(['mailer', 'nightly', 'web', 'api', 'sender'].map(main), [undefined, undefined, 'web-v1.1.0', 'api-v1.0.0', 'sender-v1.0.0'])
   while (world.state.next) world.run(0.1)
   deepEqual(['mailer', 'nightly', 'web', 'api'].map(main), [undefined, undefined, undefined, 'api-v1.0.0'])
+})
+
+/** Plays releases with real cell files, and writes down what the cell maker makes of each line at each look. */
+class Lines extends World {
+  cell: Cell; copies = new Map<string, number>(); seen: string[] = []
+  #ran = new Map<string, { at: number; of: string }>()
+  constructor(cell: Cell) { super(frozen(cell)); this.cell = cell; this.run(12) }
+  git(cell: Cell): this { this.cell = cell; this.wish = frozen(cell); return this }
+  get back(): object { return JSON.parse(this.#made().find(thing => thing.kind === 'ProjectReleaseBinding')!.spec.environmentConfigs.back) }
+  line(name: string): string { const { state, releaseName, componentTypeEnvironmentConfigs: { copies } } = this.#made().find(thing => thing.kind === 'ReleaseBinding' && thing.metadata.name === `refunds-${name}-production`)!.spec; return state === 'Undeploy' ? 'gone' : `${copies} of ${releaseName}` }
+  #made() { return bind(this.cell, this.wish, this.state, shared, placeOf(this.cell)) }
+  override take(turn: Turn): void {
+    super.take(turn)
+    for (const { kind, metadata: { name }, spec } of this.#made()) {
+      if (kind !== 'ReleaseBinding') continue
+      const { copies } = spec.componentTypeEnvironmentConfigs, had = this.#ran.get(name)
+      if (spec.state === 'Active' && copies > 0) this.#ran.set(name, { at: this.now, of: spec.releaseName })
+      // Its copies were told to end. They run for up to a minute more, and OpenRiti takes the network rules away together with the line.
+      else if (spec.state !== 'Active' && had && this.now - had.at < 60_000) this.seen.push(`${name} at the step ${this.state.step}: its rules are gone ${(this.now - had.at) / 1000} s after its copies had to end`)
+    }
+  }
+}
+/** v1.2.0 has a page, a worker and a job that v1.1.0 does not have, and no `sender` and no `help` any more. */
+const [one, two] = [refunds({}, '1'), refunds({}, '2')]
+one.components.help = { type: 'web 3.1.0', copies: 1 }
+delete two.components.sender
+two.components.web = { type: 'web 3.1.0', copies: 2 }; two.components.mailer = { ...one.components.sender! }; two.components.nightly = { type: 'job 1.3.0', schedule: '30 2 * * *', objectives: { within: '45 minutes' } }
+
+test('A line loses its network rules only when its copies have ended: after a release, on every way back, and also for a component that only one of the two versions has', () => {
+  const steps = ['starting', 'ten', 'fifty', 'all', 'settling', 'moving', 'latest']
+  for (const [from, to] of [[one, two], [two, one], [refunds({}, '1'), refunds({}, '2')]] as const) for (const step of steps) {
+    const world = new Lines(from).git(to).to('starting'); if (step !== 'starting') world.to(step)
+    const about = `${from.version} to ${to.version}, back at ${step}`
+    goesBack(world); if (step === 'latest') equal(world.state.step, 'returning', about)
+    world.to('latest').run(3)
+    deepEqual([world.state.main!.version, world.seen], [from.version, []], about)
+    deepEqual(world.back, {}, `${about}: nobody is offered the version that went back, though its line is still there`)
+    // The next release ends well, and nothing of the one that went back is left.
+    world.git(from).run(1); world.git(refunds({}, '3')).run(1).to('latest').run(3)
+    deepEqual([world.state.main!.version, world.seen], ['v1.3.0', []], about)
+  }
+})
+
+test('Somebody goes back after the release had ended: when the way back has ended, the lines go of what only the left version has', () => {
+  const world = goesBack(new Lines(one).git(two).to('starting').to('latest')), only = ['mailer', 'web', 'nightly']
+  match(world.line('mailer'), /^0 of /)
+  world.to('latest').run(3)
+  deepEqual([world.state.main!.version, only.map(name => world.line(name)), world.seen], ['v1.1.0', ['gone', 'gone', 'gone'], []])
+  deepEqual(Object.keys(goesBack(new Lines(one).git(two).to('ten')).state.ended!.parts), ['api', 'mailer'], 'what only the good version has runs on, and nothing of it ends')
+})
+
+test('The platform changes something about a version that brought a page: the version before does not have that page, and its second line keeps the network rules all the same', () => {
+  const page = refunds({}, '2'); page.components.web = { type: 'web 3.1.0', copies: 2 }
+  const again = structuredClone(page); again.components.web!.settings = { THEME: 'light' }
+  const world = new Lines(refunds({}, '1')).git(page).to('starting').to('latest').run(1).git(again).to('starting').to('latest').run(3)
+  deepEqual([world.state.healthy.map(one => one.version), world.line('web-next'), world.seen], [['v1.2.0', 'v1.1.0', 'v1.2.0'], `0 of ${frozen(again).parts.web!.next}`, []])
+  deepEqual(world.back, { api: 'next', sender: 'next' })
+})
+
+test('After going back the second line keeps the very version that ran there, without a copy, until the next release', () => {
+  const [old, left] = [refunds({}, '1'), refunds({}, '2')], [was, fresh] = [frozen(old).parts, frozen(left).parts]
+  const world = new Lines(old).git(left).to('ten')
+  deepEqual([world.line('api-next'), world.line('sender-next')], [`3 of ${fresh.api!.next}`, `1 of ${fresh.sender!.next}`])
+  goesBack(world)
+  deepEqual([world.line('api-next'), world.line('sender-next')], [`3 of ${fresh.api!.next}`, `0 of ${fresh.sender!.next}`], 'the worker stops at once, and the api a minute after its last call')
+  world.to('latest').run(60)
+  deepEqual([world.line('api'), world.line('api-next'), world.line('sender-next')], [`3 of ${was.api!.main}`, `0 of ${fresh.api!.next}`, `0 of ${fresh.sender!.next}`])
+  world.take(ask(world.state, { id: 'y', do: 'rollback', by: 'chloe' }, world.get()))
+  match(world.said.at(-1)!, /there is no earlier healthy version to go back to/)
+  world.take(ask(world.state, { id: 'z', do: 'retire', by: 'chloe' }, world.get()))
+  deepEqual([world.line('api'), world.line('api-next')], [`0 of ${was.api!.main}`, `0 of ${fresh.api!.next}`])
+  // From 50 of 100 calls on every copy of the worker runs in the first line. The one beside them may have been told to end a moment ago.
+  equal(goesBack(new Lines(old).git(left).to('fifty')).line('sender-next'), `0 of ${fresh.sender!.next}`)
+  // Somebody goes back after a release had ended: there the good version itself had run in the second line.
+  const later = goesBack(new Lines(old).git(left).to('starting').to('latest')).to('latest')
+  deepEqual([later.line('api'), later.line('api-next')], [`3 of ${was.api!.main}`, `0 of ${was.api!.next}`])
+})
+
+test('A worker that only the version has that people left: it stops at once, its line stays without a copy until the way back has ended, and then the line goes too', () => {
+  const world = goesBack(new Lines(one).git(two).to('fifty')), { mailer, web } = frozen(two).parts
+  deepEqual([world.line('mailer'), world.line('nightly'), world.line('web')], [`0 of ${mailer!.main}`, 'gone', `2 of ${web!.main}`], 'a job has no copies to take away, and a page answers for one minute more')
+  world.to('latest').run(3)
+  equal(world.line('mailer'), 'gone')
+  throws(() => world.line('mailer-next'), 'it never had a second line, so it gets none now')
+  equal(new Lines(one).git(two).to('starting').to('latest').line('mailer-next'), 'gone', 'nor does it get one when the release ends well')
+  // Only the api changes. The worker runs on in the first line, and there is nothing of it to end in the second.
+  const other = refunds({}, '1'); other.components.api!.settings = { REFUND_WINDOW_DAYS: 90 }
+  const half = goesBack(new Lines(refunds({}, '1')).git(other).to('ten')).to('latest')
+  deepEqual([half.line('api-next'), half.line('sender-next')], [`0 of ${frozen(other).parts.api!.next}`, 'gone'])
+  equal(linesOf(world.state, 'mailer').kind, 'worker')
+  ok(!Object.hasOwn(world.state.ended!.parts, 'web'), 'nobody takes the page away yet (tasks.md, 6.6)')
 })
 
 test('A use of the emergency key counts as long as what it did still holds, and never for a later release', () => {

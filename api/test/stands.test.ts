@@ -15,7 +15,7 @@ import { StandInStore } from './figures-store.ts'
 import { appFile, putOff, world } from './world.ts'
 
 const image = (letter: string) => `sha256:${letter.repeat(64)}`, MINUTE = 60_000
-const count = (all: number, bad: number, slow = 0.1) => ({ all, bad, slow })
+const count = (all: number, bad: number, slow = 0.1) => ({ all, bad, slow, late: 0 })
 const WELL: Calls = { api: { old: count(1350, 2), fresh: count(250, 0), goal: 0.5 } }, WORSE: Calls = { api: { old: count(1350, 2), fresh: count(150, 6), goal: 0.5 } }
 const seen = new Set<string>()
 

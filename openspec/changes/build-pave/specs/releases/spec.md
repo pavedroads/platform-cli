@@ -33,6 +33,14 @@ Once its copies are ready, Pave SHALL send a version 10%, 50%, then all calls, e
 - **WHEN** at 10% the new version fails 6 of 150 calls, the old one 2 of 1,350
 - **THEN** the old one gets every call back
 
+#### Scenario: Slow, and slower than the old one
+- **WHEN** v1.1.0 is late for 10 of its first 50 calls and v1.0.0 for 9 of 450, both with the goal of half a second
+- **THEN** every call goes back to v1.0.0
+
+#### Scenario: The bank is late for both
+- **WHEN** a bank is late for 2 of 100 calls of both versions, and v1.1.0 meets 3 of them in its first 52 calls
+- **THEN** v1.1.0 stays, because it takes at least 10 late answers and more than 1 in 10
+
 #### Scenario: The figures stop
 - **WHEN** no figures come for 5 minutes, and v1.1.0 has 50%
 - **THEN** v1.0.0 gets every call, and v1.1.0 begins at 10% once there are figures. When it has fallen meanwhile and does not come up for ten minutes, its release ends, and a mended version can start
@@ -43,7 +51,7 @@ Once its copies are ready, Pave SHALL send a version 10%, 50%, then all calls, e
 
 #### Scenario: Nothing is left behind
 - **WHEN** v1.1.0 has taken the place of v1.0.0, or every call went back, and the second line gets no call any more
-- **THEN** its programs stay for one more minute, its unused connections close, and only then they end. No alarm rings
+- **THEN** its programs stay for one more minute, its unused connections close, and only then they end. Their network rules stay until the last copy has ended. No alarm rings
 
 #### Scenario: The old version falls as well
 - **WHEN** every call went back to v1.0.0, and one of its programs falls after that, or does not come up for ten minutes

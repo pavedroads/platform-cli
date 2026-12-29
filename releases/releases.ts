@@ -2,8 +2,8 @@
 import { OWNERS, former, linesOf, remember, sameVersion } from '../cells/cells.ts'
 import type { Release, State, Use, Went } from '../cells/cells.ts'
 
-/** Calls to one version. `slow`: the seconds in which 95 of 100 got their answer. */
-export type Count = { all: number; bad: number; slow: number }
+/** Calls to one version. `slow`: the seconds in which 95 of 100 got their answer. `late`: how many got it later than the goal. */
+export type Count = { all: number; bad: number; slow: number; late: number }
 /** Both versions of one component since the step began, and in the last five minutes once the step is older than that. goal: seconds, from `within`. */
 export type Calls = Record<string, { old: Count; fresh: Count; goal: number; lately?: { old: Count; fresh: Count } }>
 export type Facts = {
@@ -170,7 +170,7 @@ export function production(kept: State, wish: Release, facts: Facts): Turn {
       const may = mayStill(state)
       if (!facts.shared) return { state, say: age > FIVE ? `${may ?? `${fresh} runs in both lines`}, and the doors do not follow. OpenRiti may be silent` : undefined }
       const words = may ? `${may}. A mended version can start now` : returns(state) && !facts.mainReady ? `every call is with ${fresh} again, and ${DOWN}` : `${fresh} is Latest`
-      return (hurry ? undefined : emptying(state, facts, may ? undefined : `${fresh} runs in both lines. The second one goes a minute after its last call`)) ?? go(state, facts, 'latest', { main: state.next, next: null, mainHasNext: false, workers: 'old', healthy: remember(state.healthy, state.next!) }, words)
+      return (hurry ? undefined : emptying(state, facts, may ? undefined : `${fresh} runs in both lines. The second one goes a minute after its last call`)) ?? go(state, facts, 'latest', { main: state.next, next: null, mainHasNext: false, workers: 'old', healthy: remember(state.healthy, state.next!), ended: ending(state) }, words)
     }
 
     // There were no figures. The old version has every call until they are back.
@@ -254,17 +254,27 @@ function mayHave(state: State, left: Release): string {
   return [...new Set([...state.mainMayHave.split(' or '), name])].filter(Boolean).join(' or ')
 }
 
+/**
+ * Whose copies end now: what this version had in the second line. When every call goes back, also a worker that only this version has. A page that only this version has runs on (tasks.md, 6.6).
+ * When a release ends, also what only the version before it has. After a way back nothing else names that any more, and its line would stay for good.
+ */
+function ending(state: State, back = false): Release {
+  const main = state.main!.parts, next = state.next!.parts
+  const own = Object.entries(next).filter(([name, { kind }]) => linesOf(state, name).changes || (back && kind === 'worker' && !main[name]))
+  return { ...state.next!, parts: Object.fromEntries([...own, ...Object.entries(main).filter(([name]) => !back && !next[name])]) }
+}
+
 /** Every call goes to the old version at once, and this release does not start again by itself. From there nobody goes back further: the tables are those of the new version already, and only the version right before it has to work with them. */
 function back(state: State, facts: Facts, why: string, by = ''): Turn {
   const next = state.next!, went = { from: next.version, to: state.main!.version, by, why, at: facts.now.toISOString() }
-  return go(state, facts, 'back', { share: 0, mainHasNext: false, mainMayHave: mayHave(state, next), workers: 'old', refused: [...state.refused, next.id].slice(-20), left: next.version, went, healthy: [state.main!] }, whyBack(went))
+  return go(state, facts, 'back', { share: 0, mainHasNext: false, mainMayHave: mayHave(state, next), workers: 'old', refused: [...state.refused, next.id].slice(-20), left: next.version, went, healthy: [state.main!], ended: ending(state, true) }, whyBack(went))
 }
 /** The same words here and in the record of the release. */
 export const whyBack = ({ from, to, why }: Went): string => `every call goes back to ${to}, because ${why} (${from})`
 
 /**
- * Worse is what `design.md` says: at least 3 failed calls and more than twice the old version's share of them, or slower than the goal and one and a half times as slow as the old version.
- * 6 of 150 against 2 of 1,350 is worse, and so are 9 of 1,000 against none. One failed call is not.
+ * Worse is what `design.md` says: at least 3 failed calls and more than twice the old version's share of them, or at least 10 answers and more than 1 in 10 later than the goal, and one and a half times as slow as the old version.
+ * 6 of 150 against 2 of 1,350 is worse, and so are 9 of 1,000 against none. One failed call is not. Nor are 4 late answers of 60, when a bank is late for 2 of 100 calls of both versions.
  * The last five minutes count by themselves too. Otherwise half an hour of good calls would hide a version that begins to fail at its end.
  */
 export function worse(calls: Calls, before: Pick<State, 'was' | 'wasSlow'>): string | null {
@@ -273,7 +283,7 @@ export function worse(calls: Calls, before: Pick<State, 'was' | 'wasSlow'>): str
     if (fresh.bad >= 3 && now > 2 * share) return `${name} failed ${Math.round(fresh.bad)} of ${Math.round(fresh.all)} calls${old.all > 0 ? `, and the old one ${Math.round(old.bad)} of ${Math.round(old.all)}` : `, and the old one ${share.toFixed(1)} of 100 before`}`
     // An old version without calls has no time of its own any more, so its time from the step before counts.
     const time = old.all > 0 ? old.slow : before.wasSlow[name]
-    if (fresh.all >= 50 && fresh.slow > goal && time !== undefined && fresh.slow > 1.5 * time) return `${name} needs ${fresh.slow.toFixed(2)} seconds for an answer, promised ${goal}, and the old one needed ${time.toFixed(2)}`
+    if (fresh.late >= 10 && fresh.late > fresh.all / 10 && time !== undefined && fresh.slow > 1.5 * time) return `${name} needs ${fresh.slow.toFixed(2)} seconds for an answer, promised ${goal}, and the old one needed ${time.toFixed(2)}`
   }
   return null
 }

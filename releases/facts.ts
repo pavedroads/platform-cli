@@ -96,6 +96,15 @@ const grown = (counter: (when: string) => string, over: number, label = 'destina
 const givenUp = (which: string) => (when: string) => `(${['total', 'completed', 'active'].map(what => `envoy_cluster_upstream_rq_${what}{${which}}${when}`).join(' - ')})`
 
 /**
+ * How many answers surely came later than the goal. The counter knows only its own steps, such as 0.25 and 0.5 seconds, and can't tell the answers between two of them apart. So a goal of 0.3 seconds counts as 0.5 here.
+ * Otherwise answers in time would count as late, and chance would send a good version back. Past the last step, 10 seconds, nobody can say, so it is none.
+ */
+export function laterThan(goal: number, steps: [end: number, calls: number][]): number {
+  const all = steps.toSorted(([a], [b]) => a - b), known = all.find(([end]) => end >= goal)
+  return known ? all.at(-1)![1] - known[1] : 0
+}
+
+/**
  * The calls to each line since the step began, and in the last five minutes, and how they ended.
  * The called end counts every call that got an answer once, whoever sent it. A call between apps that never got one, because the program hangs, stands only at the caller's end, with 5xx.
  * So the caller's end is asked for failures alone, and only what it has beyond the called end is added. A call through the gateway has no caller's end.
@@ -107,30 +116,32 @@ export async function callsOf(state: State, wish: Wish, now: Date, ask: Figures)
   if (names.length === 0) return {}
   // While the new one starts there is only the old one to look at, so the last five minutes say how it does.
   const over = state.step === 'starting' ? LATELY : Math.max(30, Math.round((now.getTime() - Date.parse(state.since)) / 1000))
-  const [whole, lately] = await Promise.all([within(over), over > LATELY + 30 ? within(LATELY) : undefined])
-  return Object.fromEntries(names.map(name => [name, { ...whole(name), goal: wish.goals[name] ?? 1, ...(lately ? { lately: lately(name) } : {}) }]))
+  const [whole, lately] = await Promise.all([within(over), over > LATELY + 30 ? within(LATELY) : undefined]), goalOf = (name: string) => wish.goals[name] ?? 1
+  return Object.fromEntries(names.map(name => [name, { ...whole(name), goal: goalOf(name), ...(lately ? { lately: lately(name) } : {}) }]))
 
   async function within(seconds: number): Promise<(name: string) => { old: Count; fresh: Count }> {
     const lines = names.flatMap(name => [`${wish.project}-${name}`, `${wish.project}-${name}-next`]).join('|'), cell = cellNamespace(wish.project, wish.environment)
     const which = `destination_namespace="${cell}",destination_pod=~"(${lines})-${POD}"`
     const calls = (more: string) => ask(`sum by (line) (${grown(when => `hubble_http_requests_total{${which},${more}}${when}`, seconds)})`)
-    const [all, bad, badBetweenApps, badAtCaller, gone, slow] = await Promise.all([
+    const took = grown(when => `hubble_http_request_duration_seconds_bucket{${which},reporter="server"}${when}`, seconds)
+    const [all, bad, badBetweenApps, badAtCaller, gone, slow, steps] = await Promise.all([
       calls('reporter="server"'),
       calls('reporter="server",status=~"5.."'),
       calls('reporter="server",status=~"5..",source_namespace!="openriti-data-plane"'),
       calls('reporter="client",status=~"5.."'),
       ask(`sum by (line) (${grown(givenUp(`envoy_cluster_name=~"${cell}/(${lines})_[0-9]+"`), seconds, 'envoy_cluster_name', '.+/(.+)_[0-9]+')} or ${grown(when => `envoy_cluster_upstream_rq_timeout{envoy_cluster_name=~"kube_${cell}_(${lines})_[0-9]+"}${when}`, seconds, 'envoy_cluster_name', 'kube_[^_]+_(.+)_[0-9]+')})`),
-      ask(`histogram_quantile(0.95, sum by (line, le) (${grown(when => `hubble_http_request_duration_seconds_bucket{${which},reporter="server"}${when}`, seconds)}))`)
+      ask(`histogram_quantile(0.95, sum by (line, le) (${took}))`),
+      ask(`sum by (line, le) (${took})`)
     ])
     const value = (answer: Awaited<ReturnType<Figures>>, line: string) => {
       const found = answer.find(one => one.labels.line === line)?.value ?? 0
       return Number.isFinite(found) ? found : 0
     }
-    const count = (line: string): Count => {
+    const count = (line: string, goal: number): Count => {
       const unanswered = Math.max(0, value(badAtCaller, line) - value(badBetweenApps, line)) + value(gone, line)
-      return { all: value(all, line) + unanswered, bad: value(bad, line) + unanswered, slow: value(slow, line) }
+      return { all: value(all, line) + unanswered, bad: value(bad, line) + unanswered, slow: value(slow, line), late: laterThan(goal, steps.filter(one => one.labels.line === line).map(({ labels, value }) => [labels.le === '+Inf' ? Infinity : Number(labels.le), value])) }
     }
-    return name => ({ old: count(`${wish.project}-${name}`), fresh: count(`${wish.project}-${name}-next`) })
+    return name => ({ old: count(`${wish.project}-${name}`, goalOf(name)), fresh: count(`${wish.project}-${name}-next`, goalOf(name)) })
   }
 }
 
