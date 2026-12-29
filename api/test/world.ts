@@ -43,7 +43,7 @@ export async function world(t: TestContext) {
   }
   ends.push(() => Promise.all([github, kube, registry, signIn, keys, doors].map(one => one.close())), async () => { for (const one of made) { await one.steps.stop(); await one.records.sql.end({ timeout: 1 }) } }, async () => { for (const one of programs) await one.stop() })
 
-  /** The repository of an app as GitHub calls it now. */
+  /** The repository of an app, as GitHub calls it. */
   const at = (app: string): string => [...github.repos.keys()].find(name => name === app || appOf(name) === app) ?? app
   const it = {
     github, kube, registry, signIn, keys, parts, doors, app, at,
@@ -78,20 +78,17 @@ export async function world(t: TestContext) {
         if (cell.environment !== 'production' && image !== cell.image) kube.healthy(cell.app, cell.environment)
       }
     },
-    /** `people.yml` in company-org: makes the repository of each new line, and gives another name to one that has `was`. */
+    /** `people.yml` in company-org: makes the repository of each new line. */
     people: () => {
-      for (const [name, line] of Object.entries<any>(parse(github.file('company-org', 'repositories.yaml')!))) {
-        if (github.repos.has(name)) continue
-        if (line.was && github.repos.has(line.was)) github.rename(line.was, name); else github.addRepo(name, { 'README.md': `# ${name}` }, 'Initial commit')
-      }
+      for (const name of Object.keys(parse(github.file('company-org', 'repositories.yaml')!))) if (!github.repos.has(name)) github.addRepo(name, { 'README.md': `# ${name}` }, 'Initial commit')
     },
-    /** Our shared build: an image with its proofs, a draft that names it, and a run that asks. All of it takes the name that the repository of this app has now, unless the name changed while it ran: `began` is the one it began with, `signed` the one in its proofs. `number`: when another repository made it. */
-    build: (app: string, version = 'v1.0.0', more: { commit?: string; signer?: string; by?: string; event?: string; branch?: string; image?: string; pull?: Pull; began?: string; signed?: string; number?: string } = {}) => {
-      const name = at(app), began = more.began ?? name, repo = github.repo(name), { pull } = more, commit = more.commit ?? (pull ? github.headOf(repo, pull) : github.main(name).sha), image = more.image ?? registry.manifest(`pavedroads/${began}`, { schemaVersion: 2, mediaType: MANIFEST, config: registry.blob(`pavedroads/${began}`, '{}'), layers: [], annotations: { commit, version } })
+    /** Our shared build: an image with its proofs, a draft that names it, and a run that asks. When another repository made the image, `signed` is its name in the proofs, and `number` its number. */
+    build: (app: string, version = 'v1.0.0', more: { commit?: string; signer?: string; by?: string; event?: string; branch?: string; image?: string; pull?: Pull; signed?: string; number?: string } = {}) => {
+      const name = at(app), repo = github.repo(name), { pull } = more, commit = more.commit ?? (pull ? github.headOf(repo, pull) : github.main(name).sha), image = more.image ?? registry.manifest(`pavedroads/${name}`, { schemaVersion: 2, mediaType: MANIFEST, config: registry.blob(`pavedroads/${name}`, '{}'), layers: [], annotations: { commit, version } })
       const signer = more.signer ?? workflow('platform-workflows', 'app.yml', 'v1.3.0')
-      for (const type of [BUILD_RECORD, PARTS_LIST]) attach(began, image, { type, signer, repository: more.signed ?? name, number: more.number ?? String(repo.id), branch: pull ? `refs/pull/${pull.number}/merge` : 'main', commit, predicate: {} })
+      for (const type of [BUILD_RECORD, PARTS_LIST]) attach(name, image, { type, signer, repository: more.signed ?? name, number: more.number ?? String(repo.id), branch: pull ? `refs/pull/${pull.number}/merge` : 'main', commit, predicate: {} })
       if (!pull) repo.releases = repo.releases.filter(one => !one.draft || /Run record/.test(one.body))
-      if (!pull) repo.releases.unshift({ id: ++github.count, tag_name: version, name: version, body: `The change\n\nImage: ghcr.io/pavedroads/${began}@${image}\nCommit: ${commit}\n`, draft: true, prerelease: false, target_commitish: 'main', published_at: null })
+      if (!pull) repo.releases.unshift({ id: ++github.count, tag_name: version, name: version, body: `The change\n\nImage: ghcr.io/pavedroads/${name}@${image}\nCommit: ${commit}\n`, draft: true, prerelease: false, target_commitish: 'main', published_at: null })
       const run = github.run(name, { head: commit, by: more.by ?? 'a-real-account', event: more.event ?? (pull ? 'pull_request' : 'push'), branch: more.branch ?? pull?.head ?? 'main', artifacts: { 'pave-request': { 'pave-request.json': JSON.stringify({ apiVersion: 'pavedroads.dev/v1', kind: 'Request', ask: pull || more.event === 'pull_request' ? 'preview' : 'image', image }) } } })
       return { image, commit, run }
     },

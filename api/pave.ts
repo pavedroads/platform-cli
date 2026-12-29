@@ -1,7 +1,7 @@
 // What every call and every step needs, in one place. `main.ts` makes the real one, the tests make one with stand-ins.
 import { parse } from 'yaml'
 import { pagesOf, placeOf, type Cell, type Opens } from '../cells/cells.ts'
-import { isApp, namesOf, onGitHub, ownedIn, type List } from './apps.ts'
+import { isApp, onGitHub, ownedIn, repositoryOf, type List } from './apps.ts'
 import { readApp, type AppFile, type Versions } from './cell.ts'
 import type { Figures } from './figures.ts'
 import { Refused, type GitHub } from './github.ts'
@@ -43,11 +43,11 @@ export class Pave {
     this.settings = parts.settings; this.records = parts.records; this.github = parts.github; this.maps = parts.maps; this.registry = parts.registry; this.proofs = parts.proofs
     this.figures = parts.figures; this.lines = parts.lines
     this.ours = parts.ours ?? new Ours(parts.github); this.log = parts.log ?? (line => console.log(JSON.stringify({ at: new Date().toISOString(), ...line })))
-    // Only an app has two names. Whatever is ours has one, and `company-org` itself is read under it.
-    this.github.names = async (name, newest) => {
-      const names = isApp(name) ? namesOf(await this.owned(newest), name) : [name]
-      if (!names[0]) throw new Refused(`company-org has more than one line for ${name}`, 404)        // GitHub is not asked for a repository without a name
-      return names
+    // Only the repository of an app has another name than the one that we use. Whatever is ours has one name, and `company-org` itself is read under it.
+    this.github.nameOf = async (name, newest) => {
+      const repository = isApp(name) ? repositoryOf(await this.owned(newest), name) : name
+      if (!repository) throw new Refused(`company-org has more than one line for ${name}`, 404)        // GitHub is not asked for a repository without a name
+      return repository
     }
   }
 
@@ -64,8 +64,8 @@ export class Pave {
   }
   /** Every app and every repository of ours, with the name that GitHub has for it. */
   async owned(newest = false): Promise<List> { return ownedIn(await this.ours.main('company-org', newest)) }
-  /** How GitHub calls the repository of an app now: product-api-payments. */
-  async repositoryOf(app: string): Promise<string> { return namesOf(await this.owned(), app)[0]! }
+  /** How GitHub calls the repository of an app: product-api-payments. */
+  async repositoryOf(app: string): Promise<string> { return repositoryOf(await this.owned(), app) }
   /** The same as a link, or a page of it: https://github.com/pavedroads/product-api-payments/pull/3. */
   async onGitHub(app: string, path = ''): Promise<string> { return onGitHub(await this.owned(), app, path) }
   /** The cell file of an app as it stands on main. */

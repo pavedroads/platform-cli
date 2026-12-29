@@ -33,7 +33,7 @@ async function scene(t: TestContext) {
   w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': file }); w.github.addRepo('product-api-payments', {}); w.github.addRepo('product-api-payouts', {}); w.github.addRepo('platform-agents', AGENTS)
   for (const environment of ['staging', 'production']) {
-    const cell = cellOf({ app: readApp(file), environment, version: 'v1.0.0', image: `ghcr.io/pavedroads/refunds@sha256:${'a'.repeat(64)}`, record: 'R-1', versions: { api: '3.1.0', job: '1.3.0' } } as any)
+    const cell = cellOf({ app: readApp(file), environment, version: 'v1.0.0', image: `ghcr.io/pavedroads/product-api-refunds@sha256:${'a'.repeat(64)}`, record: 'R-1', versions: { api: '3.1.0', job: '1.3.0' } } as any)
     w.github.commit('platform-deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', environment)
   }
   const program = await w.start(), look = (await w.call(program, 'leila-haddad', 'POST', '/v1/access', { app: 'refunds', environment: 'staging', reason: 'Refunds are stuck' })).body.record

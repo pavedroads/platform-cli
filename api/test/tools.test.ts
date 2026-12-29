@@ -92,6 +92,7 @@ test('A version of a tool that misses one signature is refused', async t => {
   await refused('an image without its parts list', { noParts: 'outward' }, /^outward misses a signature that counts\. There is no parts list/)
   await refused('signed by a shared build that never was on main', { signer: 'https://github.com/pavedroads/platform-workflows/.github/workflows/tool.yml@refs/heads/mine' }, /^letterbox misses a signature that counts/)
   await refused('signed by the build for apps', { signer: 'https://github.com/pavedroads/platform-workflows/.github/workflows/app.yml@refs/tags/v1.3.0' }, /^letterbox misses a signature that counts/)
+  await refused('signed by another version of the shared build', { signer: 'https://github.com/pavedroads/platform-workflows/.github/workflows/tool.yml@refs/tags/v1.4.0' }, /^letterbox misses a signature that counts/)
   await refused('built from another commit', { commit: 'a'.repeat(40) }, /^letterbox was built from another commit than v1\.0\.1$/)
   await refused('another file under the same name', { leaves: draft => { draft.assets![0]!.data = Buffer.from('something else') } }, /^platform-clusters\.tgz misses a signature that counts/)
   await refused('a file that tool.yaml does not name', { leaves: draft => { draft.assets!.push({ id: 1, name: 'more.sh', data: Buffer.from('x') }) } }, /^The draft v1\.0\.1 has other files than tool\.yaml: more\.sh, platform-clusters\.tgz, not platform-clusters\.tgz$/)

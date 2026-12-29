@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test'
 import { parse } from 'yaml'
 import { checkFile } from '@pavedroads/company-specs/check'
 import { cellOf, cellText, readApp } from '../cell.ts'
-import { PARTNER_ENDS, VERSIONS, appFile, older } from './company.ts'
+import { PARTNER_ENDS, VERSIONS, appFile } from './company.ts'
 import { world, type World } from './world.ts'
 
 const day = (days: number) => new Date(Date.now() + days * 24 * 3600_000).toISOString().slice(0, 10)
@@ -229,19 +229,19 @@ test('fees is still called: nothing goes. Then the line is gone, a second person
   assert.match((await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name: 'fees', team: 'checkout', type: 'api', purpose: 'Something new', tier: 'low', data: 'internal' })).body.message, /never given twice/)
 })
 
-test('A repository with its new name: its app goes to another team and ends, and its line keeps the name from before', async t => {
-  const { w, program, ended } = await scene(t), [before] = older('product-api-fees'), lines = () => w.github.file('company-org', 'repositories.yaml')!
-  w.github.commit('company-org', { 'repositories.yaml': lines().replace('product-api-fees: settlement', `product-api-fees: {team: settlement, was: ${before}}`) })
+test('fees goes to another team and then ends: the rest of its line stays, and no new app gets its name', async t => {
+  const { w, program, ended } = await scene(t), lines = () => w.github.file('company-org', 'repositories.yaml')!
+  w.github.commit('company-org', { 'repositories.yaml': lines().replace('product-api-fees: settlement', 'product-api-fees: {team: settlement, visibility: private}') })
   const move = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { team: 'checkout' })
   assert.equal(await ended(move.body.record), 'done')
-  assert.match(lines(), new RegExp(`^product-api-fees: \\{team: checkout, was: ${before}\\}$`, 'm'))
+  assert.match(lines(), /^product-api-fees: \{team: checkout, visibility: private\}$/m)
   assert.equal(parse(w.github.file('product-api-fees', 'app.yaml')!).owner, 'checkout')
   w.github.commit('platform-deployments', { 'apps/payouts/production.yaml': w.github.file('platform-deployments', 'apps/payouts/production.yaml')!.replace('    calls: [fees]\n', '') })
   const retire = await w.call(program, 'leila-haddad', 'POST', '/v1/apps/fees/retire', {})
   await w.call(program, 'approval', 'POST', '/v1/approval/answers', { record: retire.body.record, answer: 'yes', by: 'sofia-marques' })
   assert.equal(await ended(retire.body.record, () => { w.approve(); if (w.kube.order('fees', 'production')) w.kube.state('fees', 'production', { step: 'retired', asked: w.kube.order('fees', 'production').id }) }), 'done', JSON.stringify(retire.body))
-  assert.match(lines(), new RegExp(`^product-api-fees: \\{team: checkout, was: ${before}, retired: ${day(0)}\\}$`, 'm'))
-  for (const name of ['fees', before, 'product-api-fees']) assert.ok((await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name, team: 'checkout', type: 'api', purpose: 'Something new', tier: 'low', data: 'internal' })).status >= 400, name)
+  assert.match(lines(), new RegExp(`^product-api-fees: \\{team: checkout, visibility: private, retired: ${day(0)}\\}$`, 'm'))
+  for (const name of ['fees', 'product-api-fees']) assert.ok((await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name, team: 'checkout', type: 'api', purpose: 'Something new', tier: 'low', data: 'internal' })).status >= 400, name)
 })
 
 test('reports goes to Checkout: the line in company-org first, and then app.yaml, whose check reads it', async t => {

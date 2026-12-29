@@ -20,7 +20,7 @@ Pave MAY answer from what it read on `main` in the last 15 seconds. Before a ver
 - **THEN** it does not begin: "The image of v1.1.0 is blocked. Security says why"
 
 ### Requirement: A workflow's request counts only for what its run is
-Pave SHALL read `ask` in the file that a run left behind (`company-specs/pave-api`), ask GitHub what that run is, and do no more than it may ask for: `image` for the shared build on `main`, `preview` for a branch, `version` for a tool's build, `copy` for `platform-images`, `news` for `company-org`, `site` for a team's wiki. A copy of the repository (a fork) gets nothing, whatever its branch is called. Each request is done once, also when the run starts again or its repository gets another name.
+Pave SHALL read `ask` in the file that a run left behind (`company-specs/pave-api`), ask GitHub what that run is, and do no more than it may ask for: `image` for the shared build on `main`, `preview` for a branch, `version` for a tool's build, `copy` for `platform-images`, `news` for `company-org`, `site` for a team's wiki. A copy of the repository (a fork) gets nothing, whatever its branch is called. Each request is done once, also when the run starts again.
 
 #### Scenario: The build of refunds is started again
 - **WHEN** Leila starts the last build of `main` again
@@ -30,19 +30,19 @@ Pave SHALL read `ask` in the file that a run left behind (`company-specs/pave-ap
 Pave SHALL leave a build open while the only thing it lacks is that its version of the shared build counts here (`build-versions.yaml` in `security-guardrails`). It writes down once what the build waits for. After three days it looks at that build no more, unless somebody starts it again.
 
 #### Scenario: Built with a version that does not count yet
-- **WHEN** a build of refunds with v1.1.0 of the shared build ends at 10:04, and Security adds v1.1.0 to `build-versions.yaml` at 11:00
+- **WHEN** a build of refunds with v1.5.0 of the shared build ends at 10:04, and Security adds v1.5.0 to `build-versions.yaml` at 11:00
 - **THEN** nothing of it runs before 11:00, and then it goes to development by itself, once
 
 ### Requirement: An image belongs to the app whose repository built it
-Pave SHALL take an image for an app only when the shared build made it from `main` of the app's repository, and its build record names that repository as it is called now, or as it was called when that image was built, and has GitHub's number of it. No other name counts, and no other repository that takes the name later.
+Pave SHALL take an image for an app only when the shared build made it from `main` of the app's repository. Its build record SHALL name that repository and have GitHub's number of it. No other name counts, and no other repository that had the same name for a while.
 
-#### Scenario: Built while the name changed
-- **WHEN** a build of refunds begins in `refunds` and is signed in `product-api-refunds`
-- **THEN** it runs as a version of refunds, and one whose record names `product-api-payments` never does
+#### Scenario: The build record names another repository
+- **WHEN** a build asks for refunds, and the record of its image names `product-api-payments` or `product-web-refunds`
+- **THEN** that image never runs as refunds
 
-#### Scenario: Somebody takes the old name
-- **WHEN** refunds has moved to `product-api-refunds`, and somebody makes a new repository called `refunds` and builds an image there
-- **THEN** that image never runs as refunds, although its record says `refunds`
+#### Scenario: Somebody else had the name of the repository
+- **WHEN** somebody else had a repository called `product-api-refunds` for a while, and built an image there
+- **THEN** that image never runs as refunds, although its record says `product-api-refunds`
 
 ### Requirement: An account counts by its number
 Pave SHALL know every account on GitHub by the number that GitHub gave it, never by its name. The numbers of our robots come from `company-specs` (`robots`), and those of people from `accounts.yaml` in `company-org`. An account whose number is not there SHALL count as a stranger, whatever it is called.
@@ -56,7 +56,7 @@ Pave SHALL know every account on GitHub by the number that GitHub gave it, never
 - **THEN** Pave does nothing with it
 
 ### Requirement: One token for one repository, for one hour
-Pave SHALL work as the App `platform`, with a token for one repository, the rights of that one call, and one hour at most. When GitHub leads a change on to the new name of a repository, the change is sent there again, whole, and never to another host. The App's key stays in a key service of its own, which signs for Pave and never gives it out.
+Pave SHALL work as the App `platform`, with a token for one repository, the rights of that one call, and one hour at most. When GitHub leads a change on to the new name of one of our own repositories, the change is sent there again, whole, and never to another host. The App's key stays in a key service of its own, which signs for Pave and never gives it out.
 
 #### Scenario: A stolen token
 - **WHEN** somebody steals the token Pave uses to merge R-1077 in `platform-deployments`

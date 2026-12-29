@@ -1,7 +1,7 @@
 // pave app check: the same check as on the pull request, and what the change would do.
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { checkFile, checkRepository, companyOnMain, kindOfPlace, Unreadable } from '@pavedroads/company-specs'
+import { checkFile, checkRepository, companyOnMain, Unreadable } from '@pavedroads/company-specs'
 import { pageOf } from '@pavedroads/company-specs/words'
 import { listOf, ownName } from '../../api/apps.ts'
 import { pageAt } from '../address.ts'
@@ -20,12 +20,12 @@ type Checked = Output & { body: { ok: boolean, problems: Remark[], notes: Remark
 export function compared({ folder, text }: { folder: string, text: string }, main: Record<string, string> | undefined): Checked {
   let app = {} as App
   try { app = readApp(text) ?? app } catch { /* the check below names the line */ }
-  // Its repository has another name than the app, and `company-org` knows it. In the minute when it changes, main can still have the file under the name of before.
+  // Its repository has another name than the app, and `company-org` knows it.
   const name = typeof app.name === 'string' ? app.name : ownName(basename(folder)), repository = (listOf(main?.['company-org/repositories.yaml'] ?? '').get(name)?.repository ?? name) || basename(folder), own = `${repository}/app.yaml`
   const { ok, problems, notes } = main ? checkRepository(main, repository, { [own]: text }) : checkFile(own, text)
   const mine = (list: Remark[]) => list.filter(remark => remark.file === own).map(remark => ({ ...remark, file: 'app.yaml' }))
   const wrong: Remark[] = [...problems.map(p => ({ ...p, file: p.file === own ? 'app.yaml' : p.file })), ...theDockerfile(folder, Object.values(app.components ?? {}).some(c => c?.type === 'custom'), main)].map(remark => ({ ...remark, message: plain(remark.message) }))
-  const there = Object.entries(main ?? {}).find(([file]) => { const place = kindOfPlace(file); return place?.kind === 'App' && place.name === name })?.[1], before = there ? readApp(there) : undefined, will = wrong.length ? [] : changes(before, app).map(plain), cost = wrong.length || !main ? [] : costLine(before, app)
+  const there = main?.[own], before = there ? readApp(there) : undefined, will = wrong.length ? [] : changes(before, app).map(plain), cost = wrong.length || !main ? [] : costLine(before, app)
   return {
     body: { ok: ok && !wrong.length, problems: wrong, notes: mine(notes), changes: will, cost: cost[0], comparedWithMain: !!main },
     lines: [

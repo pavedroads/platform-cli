@@ -6,7 +6,6 @@ import { test } from 'node:test'
 import { readCompany } from '@pavedroads/company-specs'
 import { handbook } from '@pavedroads/company-specs/words'
 import { parse } from 'yaml'
-import { older } from '../../api/test/company.ts'
 import { compared } from '../do/check.ts'
 import { platform } from './help.ts'
 
@@ -51,7 +50,7 @@ test('Two lines for one app: the file is still read, and the wrong one of the tw
   assert.notEqual(two['company-org/repositories.yaml'], company['company-org/repositories.yaml'])
   assert.equal(check(refunds, two).exit, 0)
   assert.match(check(refunds.replace('openTo:', 'openFor:'), two).lines[0], /openFor is not a key/)
-  assert.match(compared({ folder: '/nowhere/product-web-refunds', text: refunds }, two).lines[0], /: company-org says refunds lives in product-api-refunds, and this repository is called product-web-refunds\./)
+  assert.match(compared({ folder: '/nowhere/product-web-refunds', text: refunds }, two).lines[0], /: refunds has a file in product-api-refunds already\./)
 })
 
 test('No rule says no', () => {
@@ -84,26 +83,11 @@ test('A Dockerfile of a team of its own, below the type custom: the no comes her
   assert.match(said, /The type custom, with a Dockerfile of your own, is not built yet\./)
 })
 
-test('What will change', () => {
-  const { exit, lines } = check(refunds.replace(/REFUND_WINDOW_DAYS: \S+?([,}\s])/, 'REFUND_WINDOW_DAYS: 150$1'))
+test('What will change, also in a folder that somebody called differently', () => {
+  const text = refunds.replace(/REFUND_WINDOW_DAYS: \S+?([,}\s])/, 'REFUND_WINDOW_DAYS: 150$1'), { exit, lines } = check(text)
   assert.equal(exit, 0, lines.join('\n'))
   assert.match(lines.join('\n'), /What will change, compared with main:\n~ api: REFUND_WINDOW_DAYS \d+ to 150/)
-})
-
-test('refunds gets its new repository name: the check compares with what main has of refunds, under whichever of the two names it lies there', () => {
-  const { 'product-api-refunds/app.yaml': file, 'company-org/repositories.yaml': lines, ...others } = company, bigger = file.replace(/production: \{size: medium\}/, 'production: {size: large}')
-  const [, old] = older('product-api-refunds'), line = { before: `${old}: checkout`, after: `product-api-refunds: {team: checkout, was: ${old}}` }, moments: Record<string, Record<string, string>> = {
-    'before': { [`${old}/app.yaml`]: file, 'company-org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.before) },
-    'company-org says it, and GitHub not yet': { [`${old}/app.yaml`]: file, 'company-org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.after) },
-    'after': { 'product-api-refunds/app.yaml': file, 'company-org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.after) },
-  }
-  for (const [when, files] of Object.entries(moments)) {
-    assert.ok(files['company-org/repositories.yaml'].includes('refunds: '), when)
-    assert.deepEqual(check(file, { ...others, ...files }).lines.slice(1), ['Nothing changes, compared with main.'], when)
-    const { exit, lines: said } = check(bigger, { ...others, ...files })
-    assert.equal(exit, 0, `${when}: ${said.join('\n')}`)
-    assert.match(said.join('\n'), /What will change, compared with main:[\s\S]*About £9 a month more/, when)
-  }
+  assert.deepEqual(compared({ folder: '/nowhere/my-work', text }, company).lines, lines)
 })
 
 test('Leila asks for a bigger database', () => {

@@ -22,7 +22,7 @@ const seen = new Set<string>()
 /** refunds in one place, with the real release controller. Its clock ends at this moment, so what it wrote ten minutes ago is ten minutes old. */
 async function scene(t: TestContext, environment: 'production' | 'staging' = 'production', figures?: string) {
   const w = await world(t), cell = (version: string, letter: string): Cell => cellOf({ app: readApp(appFile('refunds', 'checkout', '    openTo: [public]\n')), environment, version, image: image(letter), record: 'R-1', versions: { api: '3.1.0' } } as any)
-  const v100 = cell('v1.0.0', 'a'), v110 = cell('v1.1.0', 'b'), page = (version: string, letter: string, prerelease: boolean) => ({ id: ++w.github.count, tag_name: version, name: version, body: `A change\n\nImage: ghcr.io/pavedroads/refunds@${image(letter)}\nCommit: ${w.github.main('product-api-refunds').sha}\nRun record: R-1\n`, draft: false, prerelease, target_commitish: 'main', published_at: '2026-12-25T05:00:00Z' })
+  const v100 = cell('v1.0.0', 'a'), v110 = cell('v1.1.0', 'b'), page = (version: string, letter: string, prerelease: boolean) => ({ id: ++w.github.count, tag_name: version, name: version, body: `A change\n\nImage: ghcr.io/pavedroads/product-api-refunds@${image(letter)}\nCommit: ${w.github.main('product-api-refunds').sha}\nRun record: R-1\n`, draft: false, prerelease, target_commitish: 'main', published_at: '2026-12-25T05:00:00Z' })
   if (figures) w.parts.figures = figures
   w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }); w.github.addRepo('product-api-payments', {}); w.github.addRepo('product-api-payouts', {})

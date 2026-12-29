@@ -299,7 +299,7 @@ test('A build writes to the draft in the same second: Pave holds it again, and a
   await say(w, program, 'no', one, 'sofia-marques')
   await w.until('it ends', async () => (await program.pave.records.row(one))!.state === 'refused')
   const two = await ask()
-  page(w, 'v1.0.0').body = `The change\n\nImage: ghcr.io/pavedroads/refunds@sha256:${'9'.repeat(64)}\nCommit: ${'9'.repeat(40)}`
+  page(w, 'v1.0.0').body = `The change\n\nImage: ghcr.io/pavedroads/product-api-refunds@sha256:${'9'.repeat(64)}\nCommit: ${'9'.repeat(40)}`
   await w.until('it ends', async () => (await program.pave.records.row(two))!.state === 'refused')
   assert.equal(w.github.repo('platform-deployments').pulls.at(-1)!.state, 'closed')
   assert.equal((await program.pave.records.entries(two)).at(-1)!.data.text, 'A newer build came while you asked. Ask again once it runs in staging')
