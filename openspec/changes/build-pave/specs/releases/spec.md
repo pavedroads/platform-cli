@@ -35,7 +35,7 @@ Once its copies are ready, Pave SHALL send a version 10%, 50%, then all calls, e
 
 #### Scenario: The figures stop
 - **WHEN** no figures come for 5 minutes, and v1.1.0 has 50%
-- **THEN** v1.0.0 gets every call, and v1.1.0 begins at 10% once there are figures
+- **THEN** v1.0.0 gets every call, and v1.1.0 begins at 10% once there are figures. When it has fallen meanwhile and does not come up for ten minutes, its release ends, and a mended version can start
 
 #### Scenario: Somebody watches
 - **WHEN** v1.1.0 has 10 of 100 calls since 06:29, and Leila opens Releases or types `pave release status refunds`
@@ -51,11 +51,15 @@ Once its copies are ready, Pave SHALL send a version 10%, 50%, then all calls, e
 
 #### Scenario: The old version does not come up again
 - **WHEN** the first line had v1.1.0 already, and v1.0.0 does not come up there while every call goes back
-- **THEN** every page, the run record and the team's message say that v1.1.0 may still answer, and none says that all is well
+- **THEN** every page, the run record and the team's message say that v1.1.0 may still answer, and none says that all is well. Once a mended v1.2.0 has every call, nobody reads that any more
 
 #### Scenario: Only the first line hangs
 - **WHEN** Chloe goes back after the release has ended, and v1.0.0 has every call beside the old copies, which do not change to it
-- **THEN** every call stays with v1.0.0, and after ten minutes the page says that no other version can start until they do
+- **THEN** every call stays with v1.0.0 as long as one copy of each of its programs answers, also when another one finds no room for a day, or when two owners bring in v1.2.0 and ask for a fourth copy. After ten minutes the page says that no other version can start until the old copies change
+
+#### Scenario: Nobody answers beside them either
+- **WHEN** the same happens, and then one of the programs of v1.0.0 has not a single copy for ten minutes, or for one minute while a version of two owners waits
+- **THEN** the page says at once that v1.0.0 is not healthy, the release ends with the words that v1.1.0 may still answer, and the next version can start
 
 #### Scenario: Pave hears of it later
 - **WHEN** v1.1.0 does worse while Pave is off, and two owners put v1.0.0 into Git before Pave is back

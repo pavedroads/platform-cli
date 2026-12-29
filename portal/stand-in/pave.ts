@@ -1,4 +1,4 @@
-// A stand-in for Pave's API: it gives the answers that our pages need, at one of seven moments. Six belong to the story on the slides.
+// A stand-in for Pave's API: it gives the answers that our pages need, at one of eight moments. Six belong to the story on the slides.
 // http://api.pavedroads.localhost:PORT/stand-in shows the moments and changes them. The real API has no such page.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Accepted, App, Apps, Card, Cost, Goal, Images, Me, Morning, Objectives, Point, Refusal, Releases, Security, Team, Version, Waiting, Why } from '../plugin/src/answers.ts'
@@ -11,6 +11,7 @@ import type { Pass } from './sign-in.ts'
 const moments = {
   'first-minutes': ['2027-03-04T09:08:00Z', 'refunds is eight minutes old'],
   morning: ['2027-09-14T08:00:00Z', 'v1.2.0 of refunds went live yesterday'],
+  'not-up-again': ['2027-09-15T02:25:00Z', 'Chloe went back to v1.1.0, and it does not come up again'],
   'after-the-night': ['2027-09-15T08:00:00Z', 'Chloe went back to v1.1.0 at 03:12'],
   'half-way': ['2027-09-15T15:45:00Z', 'v1.2.1 gets half of the calls'],
   'figures-stop': ['2027-09-20T13:20:00Z', 'no figures since 14:05'],
@@ -28,6 +29,8 @@ const fix: Version = {
   asked: 'Leila Haddad', agreed: 'Sofia Marques', live: '2027-09-15T15:30:00Z', share: 100, record: 'R-1096',
 }
 const book = runRecords(approve, [['refunds', fix]])
+/** v1.1.0 is not up again where v1.2.0 ran too. */
+const doubt = 'v1.1.0 is not up again yet, so v1.2.0 may still answer'
 const silent = { at: '2027-09-20T13:05:00Z', silent: { turn: 'Platform', incident: 'INC-214' } }
 
 /** 48 half hours: quiet at night, most at one in the afternoon. The last point is `now`. */
@@ -87,9 +90,10 @@ function refundsAt(moment: Moment, answer: App) {
     answer.scanner = { waitsFor: 'the first version in staging' }
     answer.partners = []
   }
+  if (moment === 'not-up-again') answer.runs = { places: [{ environment: 'production', version: 'v1.1.0', healthy: false, share: 100, says: doubt }, ...places('', 'v1.2.0').slice(1)] }
+  if (moment === 'after-the-night' || moment === 'not-up-again') answer.lastChange = { version: 'v1.2.0', at: back.at, record: back.record, asked: 'Chloe Dubois', back }
   if (moment === 'after-the-night') {
     answer.runs = { places: places('v1.1.0', 'v1.2.0') }
-    answer.lastChange = { version: 'v1.2.0', at: back.at, record: back.record, asked: 'Chloe Dubois', back }
     const calls = answer.calls as { points: Point[]; failed: number }
     calls.failed = 31
     for (const p of calls.points) if (p.at.endsWith('T01:30:00.000Z') || p.at.endsWith('T02:00:00.000Z')) p.failed = p.at.includes('T01') ? 13 : 8
@@ -170,6 +174,7 @@ function releases(name: string, moment: Moment, asOf: string): Releases {
   const taken: Version = { ...refundsV12, word: 'Pre-release', back }
   if (moment === 'first-minutes') return { asOf, versions: [], next: { version: 'v1.0.0', label: 'major', says: 'Runs in development. Staging comes next, by itself', changes: [{ what: 'The first version', wrote: 'Leila Haddad', read: 'Sofia Marques', change: `${github}/1` }] } }
   if (moment === 'after-the-night') return { asOf, versions: [taken, { ...older[0], word: 'Latest' }, older[1]] }
+  if (moment === 'not-up-again') return { asOf, versions: [taken, { ...older[0], word: 'Latest', says: doubt }, older[1]] }
   if (moment === 'half-way') return { asOf, versions: [taken, { ...older[0], word: 'Latest' }, older[1]], next: { version: 'v1.2.1', label: 'patch', says: 'On its way: half of the calls since 16:42', record: fix.record, changes } }
   if (moment === 'figures-stop') return { asOf, versions: [fix, taken, ...older] }
   return { asOf, versions }

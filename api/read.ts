@@ -198,7 +198,7 @@ async function howItGoes(pave: Pave, { state, wish }: Stand, said: string): Prom
   }
   // With every call at the new version, only a few late ones are left for the old one. They say nothing.
   const fresh = told('fresh'), old = state.step === 'all' ? undefined : told('old'), comes = whatComes(state)
-  return [`${said}${/ calls?$/.test(said) ? ` since ${clock(Date.parse(state.since))}` : ''}`, ...(fresh ? [`It failed ${fresh} calls${old ? `, and ${state.main.version} ${old}` : ''}`] : []), ...(comes ? [`${comes} at the earliest, if it does no worse than ${state.main.version}`] : [])].join('. ')
+  return [`${said}${/ calls?$/.test(said) ? ` since ${clock(Date.parse(state.since))}` : ''}`, ...(fresh ? [`It failed ${fresh} calls${old ? `, and ${[state.main.version, state.mainMayHave].filter(Boolean).join(' or ')} ${old}` : ''}`] : []), ...(comes ? [`${comes} at the earliest, if it does no worse than ${state.main.version}`] : [])].join('. ')
 }
 
 /** One of our own tools has no cell and no customers: its newest version is the one that others install, and the next one waits for a person who asks for it. */
@@ -215,7 +215,7 @@ async function releases({ pave, org, params }: Call): Promise<Answer> {
     const had = byVersion(one.version), entries = had?.entries ?? [], row = had?.row, record = one.record ?? row?.record, back = entries.find(entry => entry.what === 'gone-back'), taken = byHand.findLast(back => back.version === one.version)
     return {
       version: one.version, word: one.pre ? 'Pre-release' : latest === one.version ? 'Latest' : 'Older', label: label(one.version), what: one.body.split('\n').find(line => line && !/^(What is new since|Image|Commit|Run record|#)/.test(line))?.replace(/^- /, '').replace(/ \(#\d+(?:;.*)?\)$/, '') ?? '', wrote: names(news.get(one.version) ?? [], 'wrote') || ((entries[0]?.data.wrote ?? []) as string[]).map(one => full(org, one)).join(', '), ...(names(news.get(one.version) ?? [], 'read') ? { read: names(news.get(one.version)!, 'read') } : {}),
-      ...(row ? yesOf(org, row, entries) : { asked: '' }), live: one.at ?? '', share: tool ? (latest === one.version ? 100 : 0) : shares.get(one.version) ?? 0, ...(record ? { record } : {}), page: one.page,
+      ...(row ? yesOf(org, row, entries) : { asked: '' }), live: one.at ?? '', ...(tool ? { share: latest === one.version ? 100 : 0 } : shares.get(one.version) ?? { share: 0 }), ...(record ? { record } : {}), page: one.page,
       ...(taken ? { back: await backOf(pave, org, taken.at.toISOString(), taken) } : back ? { back: await backOf(pave, org, back.data.since ?? back.at, row!, back.data) } : {}),
     }
   }

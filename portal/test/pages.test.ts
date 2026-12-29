@@ -192,6 +192,14 @@ test('After the night of INC-209', async () => {
   has(await look('Sofia Marques', refunds, 'Runs now'), 'production v1.1.0 staging v1.2.0')
 })
 
+test('v1.1.0 does not come up again at night: no page says that it has every call, without saying who may still answer', async () => {
+  await moment('not-up-again')
+  const doubt = 'v1.1.0 is not up again yet, so v1.2.0 may still answer'
+  has(await look('Sofia Marques', `${refunds}/releases`, 'Versions'), `100% ${doubt}.`)
+  for (const [path, words] of [['', 'Runs now'], ['/deploy', 'Production']] as const) has(await look('Sofia Marques', refunds + path, words), doubt)
+  await moment('morning')
+})
+
 test('v1.2.0 comes back at night', async () => {
   // Owen and Sofia get this address in a letter and in a comment.
   await moment('after-the-night')

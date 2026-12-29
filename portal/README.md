@@ -20,7 +20,7 @@ You need Docker. Nothing else: the sign-in, OpenRiti and Pave are played by stan
 ./try list     makes yarn.lock again: see "A new version of OpenRiti"
 ```
 
-There are seven moments. Choose one at <http://api.pavedroads.localhost:7090/stand-in>: an app that is eight minutes old, a quiet morning, the morning after INC-209, a release that is half way, figures that stop, OpenRiti silent, and the first day of Pave itself, when it knows no figures yet.
+There are eight moments. Choose one at <http://api.pavedroads.localhost:7090/stand-in>: an app that is eight minutes old, a quiet morning, a night in which the version before does not come up again, the morning after INC-209, a release that is half way, figures that stop, OpenRiti silent, and the first day of Pave itself, when it knows no figures yet.
 
 `./try test` leaves a picture of each page that it opened in `test/pictures`. Look at them: a test does not see that something is ugly.
 

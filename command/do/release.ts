@@ -8,7 +8,7 @@ import { need } from '../questions.ts'
 import { bold, columns, day, dim, list as listed, moment, title } from '../say.ts'
 import { asked } from './app.ts'
 
-type Version = { version: string, word: string, what: string, wrote: string, read?: string, asked: string, agreed?: string, live: string, share: number, record?: string, back?: { at: string, by: string, incident?: string, record?: string } }
+type Version = { version: string, word: string, what: string, wrote: string, read?: string, asked: string, agreed?: string, live: string, share: number, says?: string, record?: string, back?: { at: string, by: string, incident?: string, record?: string } }
 type Releases = { next?: { version: string, says: string, record?: string, yes?: string, changes?: { what: string, wrote: string }[] }, versions: Version[] }
 
 /** "You and Ravi are asked." An approver who asks may say yes to it too. */
@@ -32,11 +32,11 @@ export async function promote(input: Input): Promise<Output> {
   })
 }
 
-/** The versions that have calls right now. While a release moves there are two, and after going back it is the older one. `told`: what the next line says already. */
+/** The versions that have calls right now. While a release moves there are two, and after going back it is the older one. `says`: another one may answer in its place. `told`: what the next line says already. */
 function having(app: string, versions: Version[], told = ''): string[] {
   const some = versions.filter(v => v.share > 0)
   if (!some.length) return [versions.length > 1 ? `No call gets to ${app} right now. See why: pave app status ${app}` : `No customer has ${app} yet.`]
-  return some.filter(v => !['gets', 'has'].some(word => told.startsWith(`${v.version} ${word} `))).map(v => `${v.version} ${v.share === 100 ? 'has every call' : `gets ${v.share} of 100 calls`}${v.word === 'Latest' && v.share === 100 ? `, since ${day(v.live)}` : ''}`)
+  return some.filter(v => !['gets', 'has'].some(word => told.startsWith(`${v.version} ${word} `))).map(v => v.says ?? `${v.version} ${v.share === 100 ? 'has every call' : `gets ${v.share} of 100 calls`}${v.word === 'Latest' && v.share === 100 ? `, since ${day(v.live)}` : ''}`)
 }
 
 /** The newest version was taken back, and none came after it. When, by whom, and where the reason stands: that is what whoever asks now wants to know. */

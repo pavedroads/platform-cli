@@ -2,7 +2,7 @@
 // What is true comes from the release controller and from our open asks. Each look compares that with what GitHub was told last, and tells only the difference.
 // So a look that was cut off, or comes an hour late, tells nothing twice and leaves nothing out.
 import type { Release, State } from '../cells/cells.ts'
-import { returns } from '../releases/releases.ts'
+import { mayStill, returns } from '../releases/releases.ts'
 import type { Repository } from './github.ts'
 import type { Stand } from './maps.ts'
 import { PLACES, type Pave } from './pave.ts'
@@ -31,7 +31,7 @@ export function truth(environment: string, state: State | undefined, asked?: Ask
   const live = (one: Release): Line => {
     if (ill && Date.now() - Date.parse(ill) > 300_000 && (['latest', 'back', 'returned'].includes(step) || (again && step === 'settling'))) return lineOf(one, 'failure', 'Not healthy')
     // It is not up again in the first line yet, or the doors do not follow yet.
-    if (mainMayHave || (again && step === 'returned' && ill)) return ['back', 'silent', 'returned'].includes(step) ? lineOf(one, 'in_progress', WAY.returning!) : lineOf(one, 'failure', 'Not healthy')
+    if ((again ? mayStill(state!) : mainMayHave) || (again && step === 'returned' && ill)) return ['back', 'silent', 'returned'].includes(step) ? lineOf(one, 'in_progress', WAY.returning!) : lineOf(one, 'failure', 'Not healthy')
     return lineOf(one, 'success', 'Live')
   }
   if (main && paused.includes('*')) lines.push(lineOf(main, 'inactive', 'Stopped'))

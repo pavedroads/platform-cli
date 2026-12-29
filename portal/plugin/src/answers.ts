@@ -152,8 +152,9 @@ export type Version = Yes & {
   wrote: string
   read?: string
   live: Time
-  /** How far its calls came, in percent. */
+  /** How far its calls came, in percent. `says`: another version may answer in its place. */
   share: number
+  says?: string
   record: string
   page?: string
   back?: Back

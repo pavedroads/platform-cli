@@ -1,6 +1,6 @@
 // What is true right now: are the programs up, are the shares in place, how did the calls end, and how did a run end.
 import { linesOf, namesIn, shareOf } from '../cells/cells.ts'
-import type { State, Thing, Wish } from '../cells/cells.ts'
+import type { Release, State, Thing, Wish } from '../cells/cells.ts'
 import { cellNamespace } from '../cells/names.ts'
 import { changing, goodOne, returns } from './releases.ts'
 import type { Calls, Count, Facts } from './releases.ts'
@@ -20,15 +20,22 @@ const unheard = (thing: Thing | undefined, made: Thing | undefined) => {
     || written?.reason === 'ApplyFailed' || (!!made && written?.observedGeneration !== made.metadata.generation)
 }
 
-export function standingOf(state: State, wish: Wish, seen: Seen): Pick<Facts, 'engine' | 'mainReady' | 'mainAnswers' | 'nextReady' | 'nextAnswers' | 'shared'> {
+export function standingOf(state: State, wish: Wish, seen: Seen): Pick<Facts, 'engine' | 'mainReady' | 'mainAnswers' | 'nextReady' | 'nextAnswers' | 'nextStill' | 'shared'> {
   let engine = true
+  const look = (binding: string) => { const thing = seen.bindings.get(`${binding}-${wish.environment}`), made = seen.rendered.get(thing?.metadata.uid); return { thing, made, heard: !unheard(thing, made) } }
   const runs = (binding: string, release?: string) => {
     if (!release) return true
-    const thing = seen.bindings.get(`${binding}-${wish.environment}`), made = seen.rendered.get(thing?.metadata.uid)
-    if (unheard(thing, made)) engine = false
+    const { thing, made, heard } = look(binding)
+    if (!heard) engine = false
     // OpenRiti says Ready for a moment about the release before, so we also look at what it wrote into the app's cluster.
     const up = made?.status?.resources?.every((r: any) => r.kind !== 'Deployment' || ['Healthy', 'Suspended'].includes(r.healthStatus))
     return thing?.spec.releaseName === release && says(thing, 'Ready') && says(made, 'ResourcesApplied') && !!up
+  }
+  /** Does a single copy of it answer? OpenRiti calls a program healthy only while all of its copies are up: not while one moves to another computer, and not while the file has just asked for one more. A program with `copies: 0` is not here yet, so nobody misses it. */
+  const still = (binding: string, release?: string) => {
+    if (!release) return true
+    const { thing, made, heard } = look(binding), all: any[] = made?.status?.resources ?? []
+    return heard && thing?.spec.releaseName === release && all.length > 0 && all.every(r => r.kind !== 'Deployment' || r.healthStatus === 'Suspended' || r.status?.availableReplicas > 0)
   }
   // After going back only the old version counts. A component that it does not have may be the very one that did not start.
   const counts = (name: string) => state.step !== 'back' || !!state.main?.parts[name]
@@ -42,11 +49,18 @@ export function standingOf(state: State, wish: Wish, seen: Seen): Pick<Facts, 'e
     const weight = (line: string) => thing?.spec.backendOverrides?.find((b: any) => b.name === line)?.weight
     return weight('main') === 100 - share && weight('next') === share && says(thing, 'Ready')
   })
-  const answer = (up: (i: number, second: boolean) => boolean) => names.every(({ lines }, i) => ['worker', 'job'].includes(lines.kind) || up(i, !!lines.next))
+  // Nobody calls a worker or a job. So they hold nobody up, unless nothing else of the version runs.
+  const quiet = (kind: string) => ['worker', 'job'].includes(kind)
+  const answer = (version: Release | null, up: (i: number, second: boolean) => boolean) => {
+    const called = Object.entries(version?.parts ?? {}).some(([name, { kind }]) => !quiet(kind) && !state.paused.includes(name))
+    return names.every(({ lines }, i) => (called && quiet(lines.kind)) || up(i, !!lines.next))
+  }
   return {
-    engine, mainReady: main.every(up => up), mainAnswers: answer(i => main[i]!), shared: doors.every(up => up),
-    // A component that is the same in both versions has no second line, so it answers in the main one.
-    nextReady: names.every((n, i) => next[i] && (n.lines.main !== n.fresh || main[i])), nextAnswers: answer((i, second) => (second ? next[i]! : main[i]!)),
+    engine, mainReady: main.every(up => up), mainAnswers: answer(goodOne(state), i => main[i]!), shared: doors.every(up => up),
+    nextReady: names.every((n, i) => next[i] && (n.lines.main !== n.fresh || main[i])),
+    // A component that is the same in both versions has no second line, so it answers in the main one. What only the other version has says nothing about this one.
+    nextAnswers: answer(state.next, (i, second) => !names[i]!.fresh || (second ? next[i]! : main[i]!)),
+    nextStill: answer(state.next, (i, second) => { const { full, fresh, lines } = names[i]!; return !fresh || (second ? still(`${full}-next`, lines.next) : still(full, lines.main)) }),
   }
 }
 
