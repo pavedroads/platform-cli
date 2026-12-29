@@ -210,7 +210,7 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
       }
       await wentBack(pave, app, version, job.record, went.at)
     }
-    if (went) throw new End('gone-back', whyBack(went), { to: went.to, since: went.at }, 'pave-releases')
+    if (went) throw new End('gone-back', [whyBack(went), state && mayStill(state)].filter(Boolean).join('. '), { to: went.to, since: went.at }, 'pave-releases')
     if (over) throw new End('gone-back', named!.record === 'none' ? `Two owners brought in ${named!.version} by hand` : `${named!.version} took its place`, { to: named!.version })
     const few = !!state?.main && state.next?.image === image && / calls in a day\. An approver has to say/.test(stand?.says?.text ?? '')
     if (few && kept.few !== state.step) await tellFew(pave, job, version, state.main!.version, state.step, stand!.says!.text)

@@ -1,7 +1,7 @@
 // What runs in one place, for every page that says it: which version has how many of 100 calls, how each one is, what starts beside it, and what was taken back.
 // The page of an app, `pave app status`, the page of a team and the tab Releases all ask here, so none of them can say something else.
 import type { Release, State } from '../cells/cells.ts'
-import { changing, mayStill, returns } from '../releases/releases.ts'
+import { changing, goodOne, mayStill, returns } from '../releases/releases.ts'
 import type { Stand } from './maps.ts'
 import { list } from './rights.ts'
 
@@ -60,7 +60,7 @@ export function runsNow({ environment, state, wish, says }: Stand, copies?: Map<
       case 'ten': case 'fifty': return [first(100 - state.share), line(next, state.share, watched(state), quiet)]
       case 'all': return [line(next, 100, watched(state), quiet)]
       // The second line has every call and was up when the step began. What is awaited now is the first line, or the doors.
-      case 'settling': case 'moving': return [line(next, 100, doubt ? false : mute ? undefined : !state.ill || state.falls === 0, quiet ?? (doubt ? { says: doubt } : returns(state) && age(state.since) > 10 * MINUTE ? said : again))]
+      case 'settling': case 'moving': return [line(next, 100, doubt ? false : mute ? undefined : !state.unanswered, quiet ?? (doubt ? { says: doubt } : returns(state) && age(state.since) > 10 * MINUTE ? said : again))]
       // Until the doors follow, the version that people leave still answers.
       case 'returned': return [!state.ill ? line(next, 100, true, again) : age(state.ill) > 5 * MINUTE ? line(next, 100, false, said) : line(next, 100, undefined, { says: `every call goes back to ${next.version} now` })]
       case 'back': return [line(main, 100, state.falls > 0 || age(state.since) >= 5 * MINUTE ? false : doubt ? undefined : old, said)]
@@ -91,10 +91,12 @@ export function runsInShort(stand: Stand, copies?: Map<string, number>): Runs {
   return { ...first, ...(other ? { says: other.says ?? `${other.version} gets ${other.share} of 100 calls${other.healthy === false ? ', and is not healthy' : ''}` } : {}) }
 }
 
-/** How many of 100 calls each version gets in production. A version that is not here gets none. */
-export function sharesOf(stand: Stand | undefined): Map<string, number> {
-  const all = new Map<string, number>()
-  for (const { version, share = 0 } of stand ? runsNow(stand) : []) all.set(version, (all.get(version) ?? 0) + share)
+/** How many of 100 calls each version gets in production, and in a sentence who may answer some of them in its place. A version that is not here gets none. */
+export function sharesOf(stand: Stand | undefined): Map<string, { share: number; says?: string }> {
+  const all = new Map<string, { share: number; says?: string }>(), state = stand?.state
+  for (const { version, share = 0 } of stand ? runsNow(stand) : []) all.set(version, { share: (all.get(version)?.share ?? 0) + share })
+  const doubt = state && mayStill(state), good = doubt && all.get(goodOne(state)!.version)
+  if (good && good.share > 0) good.says = doubt
   return all
 }
 /** The version that every customer had last, and has again as soon as somebody went back. */

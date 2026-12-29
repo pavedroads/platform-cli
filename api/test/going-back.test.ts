@@ -204,6 +204,15 @@ test('A version went back by itself while the API was off: its record says why a
   assert.match(says.text, /because api failed 6 of 150 calls/)
 })
 
+test('v1.1.0 goes back by itself at the end of its release, and v1.0.0 does not come up again: the record of the release says who may still answer, as every page does', async t => {
+  const s = await scene(t, 'v1.0.0', 'v1.1.0'), { pave } = s.program
+  s.until('settling'); s.look(60, { mainReady: false, calls: { api: { old: good, fresh: worse, goal: 0.5 } } })
+  const record = await releaseOf(s, 'v1.1.0', 2)
+  void pave.steps.go(record)
+  await s.w.until('it ends', async () => (await pave.records.row(record))!.state === 'gone-back', () => { s.w.approve(); s.look(5, { mainReady: false }) })
+  assert.match((await pave.records.entries(record)).at(-1)!.data.text, /^every call goes back to v1\.0\.0, because api failed 6 of 150 calls.* \(v1\.1\.0\)\. v1\.0\.0 is not up again yet, so v1\.1\.0 may still answer$/)
+})
+
 test('A version went back by itself while the API was off, and somebody puts Git right just before Pave does: its record still ends, with the reason and on the page', async t => {
   const s = await scene(t, 'v1.0.0', 'v1.1.0'), { pave } = s.program, pulls = () => s.w.github.repo('platform-deployments').pulls.filter(pull => /^Go back/.test(pull.title))
   s.until('ten'); s.look(130, { calls: { api: { old: good, fresh: worse, goal: 0.5 } } }); s.until('latest')

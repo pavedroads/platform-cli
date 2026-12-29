@@ -535,10 +535,144 @@ test('Somebody goes back after a release, and the good version falls while the f
   world.facts = {}; world.run(0.1)
   equal(mayStill(world.state), undefined)
 
-  // What two owners bring in meanwhile does not wait for ten minutes.
+  // What two owners bring in meanwhile waits for one minute and not for ten, because a program that starts anew is back within one.
   const down = { mainReady: false, nextReady: false }, soon = goesBack(until('settling').to('latest'), { mainReady: false }).to('settling')
-  soon.wish = { ...release('v1.2.0'), record: 'none' }; soon.facts = down; soon.run(1)
+  soon.wish = { ...release('v1.2.0'), record: 'none' }; soon.facts = down; soon.run(0.8)
+  deepEqual([soon.state.step, soon.state.share], ['settling', 100])
+  soon.run(1)
   deepEqual([soon.state.step, soon.state.next!.version], ['starting', 'v1.2.0'])
+})
+
+test('Somebody went back after a release, and the first line does not change: every call stays with the good version as long as one copy of it answers, whoever brings in what meanwhile', () => {
+  const hangs = (): World => { const world = goesBack(until('settling').to('latest'), { mainReady: false }).to('settling'); return world.run(20) }
+  const stays = (world: World, about: string) => deepEqual([world.state.step, world.state.next!.version, world.state.share, mayStill(world.state)], ['settling', 'v1.0.0', 100, undefined], about)
+  const down = { mainReady: false, nextReady: false }, few = { ...down, nextStill: true }
+  for (const record of ['R-9', 'none']) {
+    const whose = record === 'none' ? 'the owners bring in v1.2.0 by hand' : 'v1.2.0 comes from our pipeline'
+    const short = hangs(); short.wish = { ...release('v1.2.0'), record }; short.facts = few; short.run(180)
+    stays(short, `one of three copies finds no room for three hours, and ${whose}`)
+    const moves = hangs(); moves.wish = { ...release('v1.2.0'), record }
+    for (let i = 0; i < 6; i++) { moves.facts = few; moves.run(0.5); stays(moves, `copy ${i} moves to another computer, and ${whose}`); moves.facts = { mainReady: false }; moves.run(1) }
+    // It answers nobody for half a minute, once a day. Such falls are not added up.
+    const days = hangs(); days.wish = { ...release('v1.2.0'), record }
+    for (let day = 0; day < 5; day++) { days.facts = down; days.run(0.5); stays(days, `day ${day}, and ${whose}`); days.facts = { mainReady: false }; days.run(24 * 60) }
+    stays(days, whose)
+  }
+  // It falls again and again within minutes: nobody can rely on it, and a mended version has to be able to start.
+  const often = hangs()
+  for (let i = 0; i < 3; i++) { often.facts = down; often.run(0.5); often.facts = { mainReady: false }; often.run(2) }
+  deepEqual([often.state.step, often.state.main!.version, mayStill(often.state)], ['latest', 'v1.0.0', 'v1.0.0 is not up again yet, so v1.1.0 may still answer'])
+})
+
+test('Nobody answers in the second line any more while the first one still changes: the state says so at once, and no longer than it is true', () => {
+  for (const world of [until('settling'), goesBack(until('settling').to('latest'), { mainReady: false }).to('settling')]) {
+    const says = (facts: Partial<Facts>): boolean => { world.facts = { mainReady: false, ...facts }; world.run(0.2); equal(world.state.step, 'settling'); return world.state.unanswered }
+    equal(says({}), false, 'the first line is not up yet, and nobody calls it')
+    equal(says({ nextReady: false, nextStill: true }), false, 'two of three copies answer')
+    equal(says({ nextReady: false, engine: false }), false, 'OpenRiti is silent, so nobody knows')
+    equal(says({ nextReady: false }), true)
+    equal(says({ nextReady: false, engine: false }), true, 'it is silent again, and what was seen last still stands')
+    equal(says({}), false, 'they answer again, and the first line still changes')
+    says({ nextReady: false }); says({ engine: false })
+    equal(says({}), false, 'they answered again while OpenRiti said nothing about another part, and now it does')
+    says({ nextReady: false }); world.facts = {}; world.run(3)
+    deepEqual([world.state.step, world.state.unanswered], ['latest', false])
+  }
+  const falls = until('settling'); falls.facts = { mainReady: false, nextReady: false }; falls.run(11)
+  deepEqual([falls.state.main!.version, falls.state.unanswered], ['v1.0.0', false], 'every call went back, so nobody asks the second line')
+})
+
+test('The first line comes up and falls again, three times, while the second one answers every call: every call goes back', () => {
+  const world = until('settling')
+  for (let i = 0; i < 3; i++) { world.facts = { mainReady: false }; world.run(4); equal(world.state.step, 'settling', `fall ${i}`); world.facts = {}; world.run(0.1) }
+  world.facts = { mainReady: false }; world.run(0.2)
+  deepEqual([world.state.step, world.said.at(-1)], ['back', 'every call goes back to v1.0.0, because its programs do not stay up (v1.1.0)'])
+})
+
+test('What two owners bring in never waits for a worker of the good version', () => {
+  const ended = (): World => until('settling').to('latest'), owners = { ...release('v1.2.0'), record: 'none' }, soon = (world: World): void => { world.wish = owners; world.run(1) }
+  const starts = goesBack(ended(), { nextReady: false, nextAnswers: true })
+  starts.run(1); equal(starts.state.step, 'returning')
+  soon(starts); ok(!['returning', 'latest'].includes(starts.state.step), starts.state.step)
+  const comes = goesBack(ended(), { nextReady: false }); comes.run(1); soon(comes)
+  equal(comes.state.step, 'returning', 'what answers calls is not up yet, so nobody may call it')
+  const settles = goesBack(ended(), { mainReady: false, mainAnswers: true }).to('settling')
+  settles.run(1); equal(settles.state.step, 'settling')
+  soon(settles)
+  deepEqual([settles.state.main!.version, settles.state.next!.version], ['v1.0.0', 'v1.2.0'], 'it runs beside the good version already')
+})
+
+test('The good version comes up in the very last minute of the way back: the last words say that every call is with it', () => {
+  const world = goesBack(until('settling'), { mainReady: false }); world.run(10.5)
+  deepEqual([world.state.step, world.state.ill, world.said.at(-1)], ['back', '', 'v1.0.0 does not come up again, so v1.1.0 may still answer. A mended version can start now'])
+  world.facts = {}; world.run(0.1)
+  deepEqual([world.state.step, world.state.falls, mayStill(world.state), world.said.at(-1)], ['back', 0, undefined, 'every call is with v1.0.0 again'])
+  world.run(60)
+  deepEqual([world.state.step, world.state.ill, world.said.at(-1)], ['latest', '', 'every call is with v1.0.0 again'])
+  // Its worker is still down, and the page goes on saying so.
+  const worker = goesBack(until('settling'), { mainReady: false }); worker.run(10.5); worker.facts = { mainReady: false, mainAnswers: true }; worker.run(0.1)
+  deepEqual([worker.state.step, worker.state.falls, worker.said.at(-1)], ['back', 1, 'every call is with v1.0.0 again'])
+  // It is up in time: then the last words tell why every call went back, and they stay.
+  const well = goesBack(until('settling'), { mainReady: false }); well.run(3); well.facts = {}; well.run(60)
+  deepEqual([well.state.step, well.said.at(-1)], ['latest', 'every call goes back to v1.0.0, because a person asked for it (v1.1.0)'])
+})
+
+test('v1.1.0 went back, and v1.0.0 did not come up again: once the mended v1.2.0 has every call nobody asks the first line, and when v1.2.0 goes back too, both may still answer', () => {
+  /** v1.0.0 is Latest, and in the first line v1.1.0 may still answer. */
+  const doubt = (): World => { const world = goesBack(until('settling'), { mainReady: false }).to('latest'); world.wish = release('v1.2.0'); return world }
+  const says = (who: string) => `v1.0.0 is not up again yet, so ${who} may still answer`
+  for (const [step, wanted] of [['starting', says('v1.1.0')], ['ten', says('v1.1.0')], ['fifty', says('v1.1.0')], ['all', undefined], ['settling', undefined]] as const) equal(mayStill(doubt().to(step).state), wanted, step)
+  const never = goesBack(doubt().to('all'), { mainReady: false })
+  deepEqual([never.state.step, mayStill(never.state)], ['back', says('v1.1.0')], 'the first line was never told to run v1.2.0')
+  const twice = goesBack(doubt().to('settling'), { mainReady: false })
+  deepEqual([twice.state.step, mayStill(twice.state)], ['back', says('v1.1.0 or v1.2.0')])
+  twice.wish = release('v1.3.0'); goesBack(twice.to('settling'), { mainReady: false })
+  equal(mayStill(twice.state), says('v1.1.0 or v1.2.0 or v1.3.0'))
+  // No figures arrive in that step: the calls go back in the same way.
+  const blind = doubt().to('settling'); blind.facts = { mainReady: false, figures: false }; blind.run(0.2)
+  deepEqual([blind.state.step, mayStill(blind.state)], ['silent', says('v1.1.0 or v1.2.0')])
+
+  // The good version does come up again. The last words had said that another one may answer, so there are new ones.
+  const well = doubt(); well.wish = release('v1.0.0'); well.run(30)
+  equal(well.said.at(-1), 'v1.0.0 does not come up again, so v1.1.0 may still answer. A mended version can start now')
+  well.facts = {}; well.run(0.1)
+  deepEqual([well.state.step, well.said.at(-1), mayStill(well.state)], ['latest', 'every call is with v1.0.0 again', undefined])
+})
+
+test('The platform changed something about v1.0.0, and that goes back: the words tell the two apart, though both have the same number', () => {
+  const world = latest(); world.wish = { ...release('v1.0.0'), id: 'v1.0.0 anew', parts: release('v1.0.0 anew').parts }
+  goesBack(world.to('settling'), { mainReady: false })
+  equal(mayStill(world.state), 'v1.0.0 is not up again yet, so v1.0.0 as the platform changed it may still answer')
+})
+
+test('Somebody goes back after a release, and a worker of the good version does not start: after five minutes every call goes back all the same, because all that answers is up', () => {
+  const world = goesBack(until('settling').to('latest'), { nextReady: false, nextAnswers: true })
+  world.run(4.8); deepEqual([world.state.step, world.state.share], ['returning', 0])
+  world.run(0.4); deepEqual([world.state.step, world.state.share], ['returned', 100])
+  // What answers does not start either: nobody sends it a call.
+  const none = goesBack(until('settling').to('latest'), { nextReady: false }); none.run(9)
+  deepEqual([none.state.step, none.state.share], ['returning', 0])
+})
+
+test('Somebody goes back after a release, and the doors follow late: what people left still runs for a whole minute after its last call', () => {
+  const world = goesBack(until('settling').to('latest')).to('returned')
+  world.facts = { shared: false }; world.run(3)
+  world.facts = {}; const followed = world.now
+  world.to('settling')
+  ok(world.now - followed >= 60_000 && world.now - followed <= 80_000, `${(world.now - followed) / 1000} s`)
+})
+
+test('The figures are back, and meanwhile the new version has fallen: it starts again, and when it does not come up the release ends, so a mended one can start', () => {
+  const silent = (): World => { const world = until('ten'); world.facts = { figures: false }; return world.to('silent') }
+  const down = silent(); down.facts = { nextReady: false }; down.run(0.1)
+  deepEqual([down.state.step, down.state.share, down.said.at(-1)], ['starting', 0, 'the figures are back, and v1.1.0 is not up, so it starts again'])
+  down.run(11)
+  match(down.said.at(-1)!, /^every call goes back to v1\.0\.0, because its programs do not stay up/)
+  down.facts = {}; down.wish = release('v1.2.0'); down.run(3)
+  equal(down.state.next!.version, 'v1.2.0')
+  // It comes up in time, and starts with 10 of 100 calls, as if it had never stopped.
+  const late = silent(); late.facts = { nextReady: false }; late.run(5); late.facts = {}; late.run(0.3)
+  deepEqual([late.state.step, late.state.share], ['ten', 10])
 })
 
 test('Somebody goes back after a release, and only the first line does not change: every call stays where it is well, and after ten minutes the words say what that holds up', () => {

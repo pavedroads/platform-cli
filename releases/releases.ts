@@ -14,6 +14,7 @@ export type Facts = {
   mainAnswers: boolean                                    // so does everything in it that answers calls. A worker or a job may be missing
   nextReady: boolean                                      // so does the second line, and what the new version already has in the main one
   nextAnswers: boolean                                    // everything that answers calls is up in the second line alone
+  nextStill: boolean                                      // at least one copy of each of them is, so nobody there calls in vain
   shared: boolean                                         // every door has the shares of the state
   calls?: Calls                                           // by component. Missing: Prometheus did not answer just now
   blind?: number                                          // for how many seconds it has not answered
@@ -34,7 +35,7 @@ const clock = (at: number): string => new Date(at).toLocaleTimeString('en-GB', {
 /** Goes to the next step. Its time starts when everything is up. */
 function go(state: State, facts: Facts, step: string, more: Partial<State> = {}, say?: string): Turn {
   const now = facts.now.toISOString()
-  return { state: { ...state, step, since: now, ill: now, mute: false, falls: 0, goOn: false, ...more }, say }
+  return { state: { ...state, step, since: now, ill: now, mute: false, falls: 0, unanswered: false, goOn: false, ...more }, say }
 }
 
 /** A line `paused` in Git counts like an order of a person. One that comes stops a part, and one that goes starts it again. */
@@ -76,11 +77,11 @@ export function hasCalls(state: State, image: string): 'yes' | 'late' | 'not yet
   if (goodOne(state)?.image !== image || state.step === 'returning') return 'not yet'
   if (state.paused.includes('*')) return 'yes'                            // nobody gets a call, and when the app goes on, they go to this version
   if (['back', 'returned'].includes(state.step) && state.ill) return 'not yet'          // the doors do not follow yet, or the main line
-  return state.mainMayHave ? 'late' : 'yes'
+  return mayStill(state) ? 'late' : 'yes'
 }
 
-/** Who may still answer while the good version is not up again in the first line, in a sentence for people. */
-export const mayStill = (state: State): string | undefined => (state.mainMayHave ? `${goodOne(state)!.version} is not up again yet, so ${state.mainMayHave} may still answer` : undefined)
+/** Who may still answer while the good version is not up again in the first line, in a sentence for people. While every call goes to the second line, nobody asks the first one. */
+export const mayStill = (state: State): string | undefined => (state.mainMayHave && state.share < 100 ? `${goodOne(state)!.version} is not up again yet, so ${state.mainMayHave} may still answer` : undefined)
 
 /** What somebody did with the emergency key, until Git names the good version again, or the app goes on. A use that changed nothing stays as well: without it the next look would take the same use for a new one. */
 const holds = (state: State, { do: what, at }: Use): boolean => (what === 'back' ? !!state.left : state.paused.includes('*')) || !(Date.parse(at) < Date.parse(state.since))
@@ -88,7 +89,12 @@ const holds = (state: State, { do: what, at }: Use): boolean => (what === 'back'
 /** One look at a release in production, every few seconds. When nothing is to be done, the state comes back as it was. */
 export function production(kept: State, wish: Release, facts: Facts): Turn {
   if (kept.paused.includes('*') || kept.step === 'retired') return { state: kept }
-  const uses = kept.uses.filter(use => holds(kept, use)), state = (kept.mainMayHave && facts.mainAnswers) || uses.length < kept.uses.length ? { ...kept, uses, mainMayHave: facts.mainAnswers ? '' : kept.mainMayHave } : kept
+  const uses = kept.uses.filter(use => holds(kept, use)), sure = !!kept.mainMayHave && facts.mainAnswers
+  const state = sure || uses.length < kept.uses.length ? { ...kept, uses, mainMayHave: sure ? '' : kept.mainMayHave } : kept
+  // The good version did come up again. The last words still say that another one may answer, so there are new ones. While every call goes back they say so only in its last minute.
+  const again = `every call is with ${state.main?.version} again`
+  if (sure && state.step === 'latest') return { state: resting(state, facts), say: again }
+  if (sure && state.step === 'back' && !state.ill) return { state: { ...state, falls: facts.mainReady ? 0 : state.falls }, say: again }
   // Git names something else than the version that people left: the good one again, or already the mended one. That may start as soon as this way back has ended.
   const good = wish.id === goodOne(state)?.id
   if ((state.left && !stillNamed(state, wish)) || (good && state.refused.length > 0)) return { state: { ...state, left: '', ...(good ? { refused: [] } : {}) } }
@@ -145,15 +151,18 @@ export function production(kept: State, wish: Release, facts: Facts): Turn {
     // The second line has every call, and the first line changes to the same version. Its old programs stay until the new ones are up, so going back is as quick as before.
     case 'settling': {
       const waits = `${fresh} has every call, and the old copies change to it too`
+      // Everybody can read it at once when nobody answers in the second line, and when somebody does again, however long this step still waits for the first one.
+      const here = facts.engine && state.unanswered === facts.nextStill ? { ...state, unanswered: !facts.nextStill } : state
       if (returns(state)) {
-        // What takes no calls holds nobody up for longer than a start takes: a worker can fall over a message that the other version wrote.
-        if (facts.mainReady || (facts.mainAnswers && age > TEN)) return go(state, facts, 'moving', { share: 0 })
-        // The second line has every call meanwhile. When it falls too, nothing is left to wait for, and only a mended version can help.
-        const look = standing(state, facts, facts.nextAnswers, hurry ? 0 : TEN)
-        if (look === 'lost') return go(state, facts, 'moving', { share: 0, mainMayHave: old! }, `${fresh} does not stay up, so ${old} may still answer`)
-        return look === 'up' ? { state, say: age > TEN ? `${fresh} has every call, and the old copies do not change to it. No other version can start until they do` : waits } : { ...look, say: look.say ?? waits }
+        // What takes no calls holds nobody up for longer than a start takes: a worker can fall over a message that the other version wrote. And it never holds up what the owners bring in.
+        if (facts.mainReady || (facts.mainAnswers && (hurry || age > TEN))) return go(state, facts, 'moving', { share: 0 })
+        // The second line has every call meanwhile, and keeps it as long as one copy answers there. Copies move to other computers, and the owners can ask for more of them.
+        // When none is left, nothing is left to wait for, and only a mended version can help. This step can go on for days, so falls that lie far apart are not added up.
+        const look = standing(!here.ill && age > TEN ? { ...here, falls: 0 } : here, facts, facts.nextStill, hurry ? MINUTE : TEN)
+        if (look === 'lost') { const may = mayHave(state, state.main!); return go(state, facts, 'moving', { share: 0, mainMayHave: may }, `${fresh} does not stay up, so ${may} may still answer`) }
+        return look === 'up' ? { state: here, say: age > TEN ? `${fresh} has every call, and the old copies do not change to it. No other version can start until they do` : waits } : { ...look, say: look.say ?? waits }
       }
-      const look = watched(state, facts, facts.mainReady && facts.nextReady, TEN)
+      const look = watched(here, facts, facts.mainReady && facts.nextReady, TEN)
       return look === 'up' ? go(state, facts, 'moving', { share: 0 }) : look.say ? look : { ...look, say: waits }
     }
     // Both lines run the new version, so it does not matter which one a call reaches. Or somebody went back, and it is up in neither of them.
@@ -166,7 +175,9 @@ export function production(kept: State, wish: Release, facts: Facts): Turn {
 
     // There were no figures. The old version has every call until they are back.
     case 'silent':
-      return facts.figures && facts.nextReady ? go(state, facts, 'ten', { share: 10 }, `the figures are back, so ${fresh} starts again with 10 of 100 calls`) : { state }
+      if (!facts.figures) return { state }
+      return facts.nextReady ? go(state, facts, 'ten', { share: 10 }, `the figures are back, so ${fresh} starts again with 10 of 100 calls`)
+        : go(state, facts, 'starting', {}, `the figures are back, and ${fresh} is not up, so it starts again`)      // from there it goes back when it does not come up
     // The old version has its calls again as soon as the doors follow. Where the main line had the new one already, the old one has to come up there first.
     // When it does not for ten minutes, or falls after that, this release ends all the same. Otherwise no mended version could start.
     case 'back': {
@@ -181,13 +192,14 @@ export function production(kept: State, wish: Release, facts: Facts): Turn {
 
     // Somebody goes back after a release had ended. The calls move first, then the main line follows.
     case 'returning': {
-      const look = standing(state, facts, facts.nextReady, TEN)
+      // A worker holds nobody up for longer than a start takes, here too.
+      const look = facts.nextAnswers && (hurry || age > FIVE) ? 'up' : standing(state, facts, facts.nextReady, TEN)
       if (look === 'lost') return go(state, facts, 'latest', { next: null, workers: 'old', went: null, healthy: remember(state.healthy, state.main!) }, `${fresh} does not start, so every call stays with ${old}`)
       return look === 'up' ? go(state, facts, 'returned', { share: 100 }, `every call goes to ${fresh}`) : look
     }
     case 'returned':
       if (!facts.shared) return { state, say: age > FIVE ? `every call should be with ${fresh}, and the doors do not follow` : undefined }
-      return age >= MINUTE ? go(state, facts, 'settling', { mainHasNext: true }) : { state: state.ill ? { ...state, ill: '', mute: false } : state }
+      return emptying(state, facts) ?? go(state, facts, 'settling', { mainHasNext: true })      // the first line has lost its calls, and what runs there goes a minute later
     default:
       throw new Error(`nobody knows the step "${state.step}"`)
   }
@@ -199,7 +211,7 @@ const BLIND = 'Prometheus gives no answer, so nobody can see how the new version
 
 /** The new version has calls. When it does worse, when it falls, or when nobody can see how it does, the old one gets them back. */
 function watched(state: State, facts: Facts, up: boolean, patience: number): 'up' | Turn {
-  if (!facts.figures && !urgent(state.next!)) return go(state, facts, 'silent', { share: 0, workers: 'one', mainHasNext: false, mainMayHave: mayHave(state) }, `no figures for five minutes, so every call goes to ${state.main!.version}`)
+  if (!facts.figures && !urgent(state.next!)) return go(state, facts, 'silent', { share: 0, workers: 'one', mainHasNext: false, mainMayHave: mayHave(state, state.next!) }, `no figures for five minutes, so every call goes to ${state.main!.version}`)
   const bad = facts.calls && passed(facts.now, state.since) >= LATE ? worse(facts.calls, state) : null
   if (bad) return back(state, facts, bad)
   const look = standing(state, facts, up, patience)
@@ -221,7 +233,7 @@ function standing(state: State, facts: Facts, up: boolean, patience: number): 'u
 }
 
 /**
- * The second line has lost its calls, and goes a minute later. Until then its unused connections close: after half a minute, as `inside` in platform-archetypes/types says.
+ * A line has lost its calls, and what runs there goes a minute later. Until then its unused connections close: after half a minute, as `inside` in platform-archetypes/types says.
  * When its programs go first, the proxy beside them keeps those connections, and asks the callers for an hour whether they are still there. Each answer goes to an address
  * that is gone, and that rings like an app that tries closed doors.
  */
@@ -235,13 +247,17 @@ function resting(state: State, facts: Facts): State {
   return !facts.engine || facts.mainReady === (state.ill === '') ? state : { ...state, ill: facts.mainReady ? '' : facts.now.toISOString() }
 }
 
-/** The calls go back. Which version may the main line still run then? */
-const mayHave = (state: State): string => (state.mainHasNext ? state.next!.version : state.mainMayHave)
+/** Every call goes back to the good version. Which others may the first line still run then? The one that people leave, once it was told to run there, and those that it never let go before. */
+function mayHave(state: State, left: Release): string {
+  if (left === state.next && !state.mainHasNext) return state.mainMayHave
+  const name = sameVersion(left, goodOne(state)!) ? `${left.version} as the platform changed it` : left.version
+  return [...new Set([...state.mainMayHave.split(' or '), name])].filter(Boolean).join(' or ')
+}
 
 /** Every call goes to the old version at once, and this release does not start again by itself. From there nobody goes back further: the tables are those of the new version already, and only the version right before it has to work with them. */
 function back(state: State, facts: Facts, why: string, by = ''): Turn {
   const next = state.next!, went = { from: next.version, to: state.main!.version, by, why, at: facts.now.toISOString() }
-  return go(state, facts, 'back', { share: 0, mainHasNext: false, mainMayHave: mayHave(state), workers: 'old', refused: [...state.refused, next.id].slice(-20), left: next.version, went, healthy: [state.main!] }, whyBack(went))
+  return go(state, facts, 'back', { share: 0, mainHasNext: false, mainMayHave: mayHave(state, next), workers: 'old', refused: [...state.refused, next.id].slice(-20), left: next.version, went, healthy: [state.main!] }, whyBack(went))
 }
 /** The same words here and in the record of the release. */
 export const whyBack = ({ from, to, why }: Went): string => `every call goes back to ${to}, because ${why} (${from})`

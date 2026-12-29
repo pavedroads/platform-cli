@@ -89,6 +89,8 @@ test('After going back, and while a release moves, the command names the version
   assert.equal(await says([{ ...one, version: 'v1.2.1', word: 'Latest', share: 100 }, { ...one, version: 'v1.2.0', word: 'Pre-release', share: 0, back: { at: live, by: 'Pave', record: 'R-1088' } }]), 'v1.2.1 has every call, since today', 'a newer one is live, so nobody asks for the old story')
   assert.equal(await says([{ ...one, version: 'v1.2.0', word: 'Pre-release', share: 10 }, { ...one, version: 'v1.1.0', word: 'Latest', share: 90 }]), 'v1.2.0 gets 10 of 100 calls\nv1.1.0 gets 90 of 100 calls')
   assert.equal(await says([{ ...one, version: 'v1.2.0', word: 'Pre-release', share: 100 }, { ...one, version: 'v1.1.0', word: 'Latest', share: 0 }]), 'v1.2.0 has every call')
+  const doubt = 'v1.0.0 is not up again yet, so v1.1.0 may still answer', back = { ...one, version: 'v1.1.0', word: 'Pre-release', share: 0, back: { at: live, by: 'Chloe Dubois', record: 'R-1093' } }
+  assert.equal(await says([back, { ...one, version: 'v1.0.0', word: 'Latest', share: 100, says: doubt }]), `${doubt}\nv1.1.0 went back at ${moment(live)}, by Chloe Dubois. Why: pave why R-1093`, 'nobody knows that it has every call')
   assert.equal(await says([{ ...one, version: 'v1.0.0', word: 'Pre-release', share: 0 }]), 'No customer has refunds yet.', 'a first version is closed for ten minutes')
   assert.equal(await says([{ ...one, version: 'v1.2.0', word: 'Latest', share: 0 }, { ...one, version: 'v1.1.0', word: 'Older', share: 0 }]), 'No call gets to refunds right now. See why: pave app status refunds', 'somebody stopped it')
 })

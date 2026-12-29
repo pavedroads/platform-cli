@@ -56,6 +56,6 @@ const row = (v: Version, asOf: string) => [
   <>{v.what}{v.back && <Note><b>{takenBack(v.back, asOf)}</b></Note>}</>,
   <>{v.wrote && <>{[`${v.wrote} wrote it`, v.read && `${v.read} read it`].filter(Boolean).join(', ')}.<br /></>}{askedBy(v) ? `${large(askedBy(v))}.` : 'Who asked is not known.'}</>,
   moment(v.live, asOf),
-  `${v.share}%`,
+  <>{v.share}%{v.says && <Note><b>{sentence(v.says)}</b></Note>}</>,
   <RecordLink record={v.record} />,
 ]

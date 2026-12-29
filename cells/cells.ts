@@ -75,10 +75,11 @@ export type State = {
   ill: string                          // since when something is not up, or ''
   mute: boolean                        // OpenRiti says nothing about this app, or can't reach its cluster
   falls: number                        // how often something fell in this step
+  unanswered: boolean                  // the second line has every call, and a program in it has no copy left that answers
   share: number                        // of 100 calls, how many go to `next`
   open: boolean                        // false until a first release was healthy for ten minutes
   mainHasNext: boolean                 // the main line runs the new version already, before `main` says so
-  mainMayHave: string                  // the calls went back after that, and nobody has seen the main line change back yet: it may still run this version
+  mainMayHave: string                  // the calls went back after that, and nobody has seen the main line change back yet: it may still run this version, or "one or another"
   workers: 'old' | 'one' | 'new'
   was: Record<string, number>          // of 100 calls, how many the old version failed before it lost them
   wasSlow: Record<string, number>      // the seconds in which it answered 95 of 100 of them
@@ -96,7 +97,7 @@ export type State = {
 
 export function firstState(now: string): State {
   return {
-    main: null, next: null, step: 'new', since: now, ill: '', mute: false, falls: 0, share: 0, open: false, mainHasNext: false, mainMayHave: '', workers: 'old',
+    main: null, next: null, step: 'new', since: now, ill: '', mute: false, falls: 0, unanswered: false, share: 0, open: false, mainHasNext: false, mainMayHave: '', workers: 'old',
     was: {}, wasSlow: {}, healthy: [], refused: [], left: '', went: null, goOn: false, paused: [], lines: [], runs: {}, asked: '', uses: []
   }
 }

@@ -84,9 +84,9 @@ test('A version goes back, by itself or by hand: it says so, and the old one sta
 })
 
 test('v1.1.0 went back by itself, and Git names v1.0.0 again while Pave still works on that release: nobody reads that v1.1.0 was agreed to and starts soon', async t => {
-  const { w, look, names, asks, at } = await scene(t)
+  const { w, pave, look, names, asks, at } = await scene(t)
   await names('production', 'v1.0.0'); w.kube.healthy('refunds', 'production'); await names('staging', 'v1.1.0')
-  const { record } = await asks('v1.1.0', 'calls'), { pave } = await w.start()
+  const { record } = await asks('v1.1.0', 'calls')
   await names('production', 'v1.1.0'); at('back', (_, next) => ({ next, share: 0, refused: [next.id], ...wentBack('v1.1.0', 'v1.0.0') })); await look()
   await pave.steps.go(record, true)
   assert.ok(w.github.repo('platform-deployments').pulls.some(pull => pull.title === 'Go back to refunds v1.0.0 in production'), 'Pave asks for it')
@@ -112,6 +112,9 @@ test('The good version is not up again, or the doors do not follow yet: nobody r
   at('settling', { ill: '' }); assert.equal(await top(), 'v1.0.0 success: Live')
   at('settling', { ill: now }); assert.equal(await top(), 'v1.0.0 success: Live', 'one bad minute is no news')
   at('settling', { ill: long }); assert.equal(await top(), 'v1.0.0 failure: Not healthy')
+  // The first line was in doubt already when that release began. Every call goes to the second line now, so nobody asks the first one.
+  at('settling', { ill: '', mainMayHave: 'v1.1.0' }); assert.equal(await top(), 'v1.0.0 success: Live')
+  at('moving', { share: 0 }); assert.equal(await top(), 'v1.0.0 failure: Not healthy')
 })
 
 test('Somebody says no, stops the app, or it falls ill: the page never says live when it is not', async t => {

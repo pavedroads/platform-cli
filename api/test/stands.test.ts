@@ -58,7 +58,7 @@ async function scene(t: TestContext, environment: 'production' | 'staging' = 'pr
     read: async (): Promise<{ app: string[]; team: string; status: string[]; releases: string }> => {
       const [app, team, releases] = await Promise.all(['/v1/apps/refunds', '/v1/teams/checkout', '/v1/apps/refunds/releases'].map(it.call)), here = { ...app, promise: undefined, cost: undefined, runs: { places: app.runs.places.filter((one: any) => one.environment === environment) } }
       const word = ({ version, share, healthy, says, waitsFor }: any) => [version, share, healthy === undefined ? undefined : healthy ? 'well' : 'ILL', waitsFor && `waits for ${waitsFor}`, says && `"${says}"`].filter(one => one !== undefined).join(' ')
-      return { app: here.runs.places.map(word), team: word(team.apps.find((one: any) => one.name === 'refunds')), status: statusLines({ ...here, lastChange: undefined, open: [] }).map(line => line.replace(new RegExp(`^${environment} +`), '')), releases: releases.versions.map((one: any) => `${one.version} ${one.word} ${one.share}`).join(', ') }
+      return { app: here.runs.places.map(word), team: word(team.apps.find((one: any) => one.name === 'refunds')), status: statusLines({ ...here, lastChange: undefined, open: [] }).map(line => line.replace(new RegExp(`^${environment} +`), '')), releases: releases.versions.map((one: any) => `${one.version} ${one.word} ${one.share}${one.says ? ` "${one.says}"` : ''}`).join(', ') }
     },
   }
   return it
@@ -203,6 +203,53 @@ test('The good version is not up again, and v1.2.0 starts beside it, or no figur
   }
   s.look({ mainReady: true })
   assert.deepEqual(await app(), ['silent', 'v1.0.0 100 well'])
+})
+
+test('v1.0.0 is not up again, and the mended v1.2.0 takes every call: from then on it is well, and nobody reads that v1.1.0 may still answer. When it goes back as well, both are named', async t => {
+  const s = await scene(t), v120 = { ...s.v110, version: 'v1.2.0', image: `sha256:${'c'.repeat(64)}` }, step = () => JSON.parse(s.w.kube.maps.get(nameOf('refunds', 'production'))!.data.state!).step as string
+  const may = (who: string) => `v1.0.0 is not up again yet, so ${who} may still answer`
+  s.wish(s.v100); for (const minutes of [0, 0, 11, 0]) s.look({}, minutes)
+  s.wish(s.v110); while (step() !== 'settling') s.look({}, 4)
+  s.asks('rollback'); s.look({ mainReady: false }); while (step() !== 'latest') s.look({}, 1)
+  // The tab Releases and `pave release status` say it too. No page gives v1.0.0 every call while another one may have some.
+  assert.equal((await s.read()).releases, `v1.1.0 Pre-release 0, v1.0.0 Latest 100 "${may('v1.1.0')}"`)
+  s.wish(v120); while (step() !== 'ten') s.look({}, 0.2)
+  assert.deepEqual([(await s.read()).app[0], (await s.read()).releases], [`v1.0.0 90 ILL "${may('v1.1.0')}"`, `v1.1.0 Pre-release 0, v1.0.0 Latest 90 "${may('v1.1.0')}"`])
+  while (step() !== 'all') s.look({}, 1)
+  assert.deepEqual((await s.read()).app, ['v1.2.0 100 well'])
+  while (step() !== 'settling') s.look({}, 1)
+  s.look({}, 0.2)
+  assert.deepEqual((await s.read()).app, ['v1.2.0 100 well'])
+  s.asks('rollback'); while (step() !== 'latest') s.look({}, 1)
+  assert.match((await s.read()).app[0]!, /^v1\.0\.0 100 ILL "v1\.0\.0 does not come up again, so v1\.1\.0 or v1\.2\.0 may still answer/)
+  assert.match((await s.read()).releases, /v1\.0\.0 Latest 100 "v1\.0\.0 is not up again yet, so v1\.1\.0 or v1\.2\.0 may still answer"/)
+  // It comes up after all. No page says any more that another one may answer.
+  s.look({ mainReady: true })
+  const { app, releases } = await s.read()
+  assert.deepEqual([app, releases], [['v1.0.0 100 well "v1.2.0 was taken back"'], TAB(0, 100)], 'Git still names it')
+  s.wish(s.v100); s.look()
+  assert.deepEqual((await s.read()).app, ['v1.0.0 100 well'])
+})
+
+test('Every copy of the version that has the calls falls while the first line still changes: every page says at once that it is not well, and that it is again. One copy of three is no such fall', async t => {
+  for (const back of [false, true]) {
+    const s = await scene(t), step = () => JSON.parse(s.w.kube.maps.get(nameOf('refunds', 'production'))!.data.state!).step as string, has = back ? 'v1.0.0' : 'v1.1.0'
+    s.wish(s.v100); for (const minutes of [0, 0, 11, 0]) s.look({}, minutes)
+    s.wish(s.v110); while (step() !== 'settling') s.look({}, 4)
+    if (back) { while (step() !== 'latest') s.look({}, 1); s.asks('rollback'); while (step() !== 'settling') s.look({}, 0.2) }
+    s.look({ mainReady: false }); s.look({}, 0.5)
+    assert.match((await s.read()).app[0]!, new RegExp(`^${has} 100 well`))
+    s.look({ nextReady: false, nextStill: true }, 0.2)
+    assert.match((await s.read()).app[0]!, new RegExp(`^${has} 100 well`), 'two of three copies answer')
+    s.look({ nextStill: false }, 0.2)
+    assert.match((await s.read()).app[0]!, new RegExp(`^${has} 100 ILL`))
+    s.look({ nextStill: true }, 0.2)
+    assert.match((await s.read()).app[0]!, new RegExp(`^${has} 100 well`), 'nobody has to wait until the first line is up')
+    s.look({ engine: false, nextReady: false, nextStill: false }, 0.2)
+    assert.match((await s.read()).app[0]!, new RegExp(`^${has} 100 "nobody can say how it is`), 'neither well nor ill while OpenRiti is silent')
+    s.look({ engine: true, nextStill: true }, 0.2)
+    assert.equal(step(), 'settling')
+  }
 })
 
 test('Somebody goes back after a release, and the first line does not change to the good version: it has every call and is well, and after ten minutes the page says what is held up', async t => {
