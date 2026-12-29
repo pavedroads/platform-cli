@@ -32,7 +32,7 @@ test('another workflow, version, repository, branch, kind of statement or organi
   await assert.rejects(proofChecker({ trust, owner: { ...kyverno, number: '1' } })(image, [bundle], right), /another kyverno/)
 })
 
-test('Somebody takes the old name of a repository: its number has to be the right one too', async () => {
+test('Two repositories had the same name, one after the other: the number has to be the right one too', async () => {
   assert.equal((await check(image, [bundle], { ...right, number: '1285942437' })).repository, 'test-images')
   for (const number of ['1', '']) await assert.rejects(check(image, [bundle], { ...right, number }), /signed in another repository with the name test-images/, number)
 })
@@ -66,7 +66,7 @@ test('when we can\'t look, that is our trouble and not a no', async () => {
 test('statements are found beside an image in a registry', async t => {
   const fake = await fakeRegistry()
   t.after(fake.close)
-  const repo = 'pavedroads/refunds', digest = fake.manifest(repo, JSON.parse('{"schemaVersion":2,"mediaType":"' + MANIFEST + '"}'))
+  const repo = 'pavedroads/product-api-refunds', digest = fake.manifest(repo, JSON.parse('{"schemaVersion":2,"mediaType":"' + MANIFEST + '"}'))
   const layer = { mediaType: BUNDLE, ...fake.blob(repo, JSON.stringify(bundle)) }, config = { mediaType: EMPTY, ...fake.blob(repo, '{}') }
   const proof = fake.manifest(repo, { schemaVersion: 2, mediaType: MANIFEST, artifactType: BUNDLE, config, layers: [layer], subject: { mediaType: MANIFEST, digest, size: 1 } })
   fake.manifest(repo, { schemaVersion: 2, mediaType: 'application/vnd.oci.image.index.v1+json', manifests: [{ mediaType: MANIFEST, digest: proof, size: 1, artifactType: BUNDLE }] }, digest.replace(':', '-'))

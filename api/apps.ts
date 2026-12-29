@@ -1,7 +1,7 @@
 // An app has one name for good: payments. Its repository on GitHub is called after its type and that name: product-api-payments.
 // `company-org/repositories.yaml` ties the two together. This file makes one list out of it, and nothing else in Pave builds the name of a repository or takes one apart.
-// The list stands under the name that we use: an app under its own, one of our repositories under its own. So whatever Pave wrote down about payments counts on when its repository gets another name.
-import { appOf, appRepository, namesOf as namesInTime } from '@pavedroads/company-specs/words'
+// The list stands under the name that we use: an app under its own, one of our repositories under its own. Whatever Pave writes down about payments stands under that name too.
+import { appOf, appRepository } from '@pavedroads/company-specs/words'
 import { parse } from 'yaml'
 import type { Tree } from './ours.ts'
 
@@ -35,10 +35,10 @@ export function ownedIn(tree: Tree): List {
   return list
 }
 
-/** Under which names GitHub may know it, the one of now first. What was built under another one lies there, and its proofs say so. `company-specs` has these names, and no other one ever counts. */
-export const namesOf = (list: List, name: string): string[] => { const one = list.get(ownName(name)); return one ? namesInTime(one.repository) : [name] }
+/** How GitHub calls it: product-api-payments. What has no line keeps the name that somebody says. */
+export const repositoryOf = (list: List, name: string): string => list.get(ownName(name))?.repository ?? name
 /** https://github.com/pavedroads/product-api-payments, or a page of it. */
-export const onGitHub = (list: List, name: string, path = ''): string => `https://github.com/${OWNER}/${namesOf(list, name)[0]}${path}`
+export const onGitHub = (list: List, name: string, path = ''): string => `https://github.com/${OWNER}/${repositoryOf(list, name)}${path}`
 /** The repository that a new app gets: product-api-loyalty. */
 export const newRepository = ({ type, name }: { type: string; name: string }): string => appRepository(type, name)
 /** Somebody calls a new app product-api-loyalty, like its repository: they mean loyalty. Undefined: the name does not begin like that. */

@@ -32,8 +32,6 @@ export const SECURITY_GUARDRAILS: Record<string, string> = {
   'build-versions.yaml': 'app: [v1.3.0]\ntool: [v1.3.0]\nrepository: [v1.3.0]\n', 'blocked.yaml': '[]\n',
   'partners/card-processor.yaml': "apiVersion: pavedroads.dev/v1\nkind: Partner\nname: card-processor\nowner: security\npurpose: Takes card payments, and sends money back\naddresses:\n  staging: [test.cards.example]\n  production: [api.cards.example]\nopenTo:\n  payments:\n    sends: [amount, token]\n    ends: " + PARTNER_ENDS + "\n    record: P-3\n",
 }
-/** What the repository of an app was called before: the name in the middle, and its first one. These names go when nothing in production was signed under them any more. */
-export const older = (repository: string): [string, string] => [repository.replace(/^product-/, 'app-'), repository.replace(/^product-[a-z]+-/, '')]
 /** The app.yaml of refunds, or of another app, in short. */
 export const appFile = (name = 'refunds', owner = 'checkout', more = '    settings: {REFUND_WINDOW_DAYS: 90}\n    secrets: [CARD_PROCESSOR_KEY]\n'): string =>
   `apiVersion: pavedroads.dev/v1\nkind: App\nname: ${name}\nowner: ${owner}\npurpose: Gives a customer their money back\ntier: critical\ndata: confidential\ncomponents:\n  api:\n    type: api\n${more}`

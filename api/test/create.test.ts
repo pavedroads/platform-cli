@@ -7,7 +7,7 @@ import { checkFile } from '@pavedroads/company-specs/check'
 import { withLine } from '../apps.ts'
 import { newApp, starter } from '../create.ts'
 import { untar } from '../org.ts'
-import { ARCHETYPES, older } from './company.ts'
+import { ARCHETYPES } from './company.ts'
 import { world, type World } from './world.ts'
 
 const refunds = { name: 'refunds', team: 'checkout', type: 'api', language: 'node', purpose: 'Gives a customer their money back', tier: 'critical', data: 'confidential' }
@@ -61,8 +61,7 @@ test('Limits come first: a taken name, a clash, a wrong word, a full budget and 
   assert.deepEqual(await ask('leila-haddad', { name: 'payments' }), [409, 'payments belongs to Checkout. A name is never given twice.', '/no/name-is-taken/'])
   assert.deepEqual(await ask('leila-haddad', { name: 'old-app' }), [409, 'old-app belongs to Checkout. A name is never given twice.', '/no/name-is-taken/'])
   assert.deepEqual((await ask('leila-haddad', { name: 'payments-two' }))[0], 409)
-  // An app's name is given once, whatever the type, and also the name that its repository had before.
-  w.github.commit('company-org', { 'repositories.yaml': w.github.file('company-org', 'repositories.yaml')!.replace('product-api-payments: checkout', `product-api-payments: {team: checkout, was: ${older('product-api-payments')[0]}}`) })
+  // An app's name is given once, whatever the type.
   for (const type of ['api', 'web', 'worker']) assert.deepEqual(await ask('leila-haddad', { name: 'payments', type }), [409, 'payments belongs to Checkout. A name is never given twice.', '/no/name-is-taken/'], type)
   assert.equal((await ask('leila-haddad', { type: 'custom' }))[1], 'The type custom, with a Dockerfile of your own, is not built yet. Until then an app begins with api, web, worker or job.')
   assert.deepEqual(await ask('leila-haddad', { name: 'a-name-that-is-far-too-long' }), [400, 'name: use lower case, digits and hyphens, at most 20.', '/no/not-a-word/'])
@@ -229,7 +228,7 @@ test('Two teams take the same new name in the same second: one gets it, and the 
 
 const MERCHANTS = 'refunds belongs to Merchants. A name is never given twice', CHECKOUT = 'refunds belongs to Checkout. A name is never given twice'
 for (const [line, says] of [
-  ['product-api-refunds: merchants', MERCHANTS], ['product-web-refunds: merchants', MERCHANTS], [`${older('product-api-refunds')[1]}: merchants`, MERCHANTS], ['product-web-refunds: checkout', CHECKOUT], ['product-api-refunds: checkout', undefined],
+  ['product-api-refunds: merchants', MERCHANTS], ['product-web-refunds: merchants', MERCHANTS], ['refunds: merchants', MERCHANTS], ['product-web-refunds: checkout', CHECKOUT], ['product-api-refunds: checkout', undefined],
 ] as const) test(`Somebody else gets the name in between, and company-org says ${line}: ${says ? 'the ask of Checkout ends, and nothing goes into that repository' : 'that is the very line of Pave, so the ask goes on'}`, async t => {
   const w = await world(t), program = await w.start(), { records } = program.pave, name = line.split(':')[0]!, org = () => w.github.file('company-org', 'repositories.yaml')!, file = () => w.github.file(name, 'app.yaml')
   const { record } = (await w.call(program, 'leila-haddad', 'POST', '/v1/apps', refunds)).body, now = `${org()}${line}\n`

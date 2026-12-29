@@ -8,7 +8,7 @@ import { APPROVAL } from '../changes.ts'
 import { morningBefore, yesFrom } from '../morning.ts'
 import { appFile, putOff, world, type World } from './world.ts'
 
-const OUTSIDE = 'pavedroads-approval[bot]', SCANNER = 'pavedroads-security-scanning[bot]', image = (letter: string) => `ghcr.io/pavedroads/refunds@sha256:${letter.repeat(64)}`
+const OUTSIDE = 'pavedroads-approval[bot]', SCANNER = 'pavedroads-security-scanning[bot]', image = (letter: string) => `ghcr.io/pavedroads/product-api-refunds@sha256:${letter.repeat(64)}`
 async function scene(t: TestContext) {
   const w = await world(t)
   w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\nplatform-clusters: platform\n`, 'accounts.yaml': 'a-real-account: 12345678\nowen-price: 23456789\n' })
@@ -157,7 +157,7 @@ test('Who wrote and who read a change, in the words of the approval page', async
 })
 
 test('A first version: the starter code comes from no person, and the last change is the release, also while it is closed', async t => {
-  const { w, get } = await scene(t), image = (letter: string) => `ghcr.io/pavedroads/refunds@sha256:${letter.repeat(64)}`
+  const { w, get } = await scene(t), image = (letter: string) => `ghcr.io/pavedroads/product-api-refunds@sha256:${letter.repeat(64)}`
   w.github.commit('product-api-refunds', { b: '1' }, 'Start refunds\n\nRun record: R-1', { by: 'pavedroads-platform[bot]' }); const to = w.github.commit('product-api-refunds', { c: '1' }, 'Give a customer their money back')
   const cell = cellOf({ app: readApp(appFile()), environment: 'production', version: 'v1.0.0', image: image('a'), record: 'R-1', versions: { api: '3.1.0' } })
   w.github.commit('platform-deployments', { 'apps/refunds/production.yaml': cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', 'production')

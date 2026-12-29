@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { lookAtTroubles } from '../clock.ts'
+import { saidOf } from '../scanner.ts'
 import { appFile } from './company.ts'
 import { world, type World } from './world.ts'
 
@@ -39,8 +40,8 @@ test('The scanner says no: the record says so at once, the team reads the rule a
 
 test('Each image has its own fix and last day: refunds never reads those of another app', async t => {
   const { w, program, image, end } = await scene(t), mine = { version: '5.8.1-r0', in: 'app', serious: true, attacked: false, fix: '5.8.1-r1', since: '2026-12-20', lastDay: '2027-01-03', holds: true, exception: null }
-  // At the top stands the image whose day comes first, and here that is one of payouts. A line from before says the name of the repository, and is still one of refunds.
-  issue(w, 'CVE-2026-1111 in xz, in refunds and payouts', ['finding', 'holds'], flaw(image, { fix: '5.4.1-0.2', lastDay: '2026-12-26', images: { [short(image)]: mine, 'product-api-refunds@111111111111': { ...mine, lastDay: '2026-12-30' }, 'payouts@000000000000': { ...mine, fix: '5.4.1-0.2', lastDay: '2026-12-26' } } }))
+  // At the top stands the image whose day comes first, and here that is one of payouts. refunds has two images, and its own first day counts. The app refunds-late only begins with the same word.
+  issue(w, 'CVE-2026-1111 in xz, in refunds and payouts', ['finding', 'holds'], flaw(image, { fix: '5.4.1-0.2', lastDay: '2026-12-26', images: { [short(image)]: mine, 'refunds@111111111111': { ...mine, lastDay: '2026-12-30' }, 'refunds-late@222222222222': { ...mine, fix: '5.4.1-0.3', lastDay: '2026-12-27' }, 'payouts@000000000000': { ...mine, fix: '5.4.1-0.2', lastDay: '2026-12-26' } } }))
   issue(w, 'The scanner could not look for keys everywhere', ['finding'], { ...flaw(image), kind: 'blind', holds: [], images: { 'code/product-api-refunds': { ...mine, fix: null, lastDay: null } } })
   answered(w, image, 'holds')
   await end()
@@ -48,6 +49,14 @@ test('Each image has its own fix and last day: refunds never reads those of anot
   assert.deepEqual([no.status, no.body.fix, no.body.limit], [422, 'Take xz 5.8.1-r1, then merge', 'Its last day was 2027-01-03'])
   const { findings } = (await w.call(program, 'leila-haddad', 'GET', '/v1/apps/refunds/security')).body
   assert.deepEqual(findings.list.map((one: any) => [one.lastDay, one.fix]), [['2026-12-30', 'xz 5.8.1-r1']])
+})
+
+test('What the scanner said last counts for one app, for one image, and not when it is from before the question', async t => {
+  const w = await world(t), { pave } = w.pave(), image = (end: string) => `sha256:${'a'.repeat(63)}${end}`, looked = '2026-12-28T10:00:00.000Z', at = Date.parse(looked), answer = async (app: string, of: string, since?: number) => (await saidOf(pave, app, of, since))?.answer
+  // The scanner writes only the first letters of an image into a place, and here they are the same in all three.
+  issue(w, 'What the scanner said last', ['answers'], { [short(image('3')).replace('refunds', 'payments')]: { image: image('3'), answer: 'holds', looked }, [short(image('1'))]: { image: image('1'), answer: 'ready', looked } })
+  assert.deepEqual([await answer('refunds', image('1')), await answer('refunds', image('1'), at), await answer('payments', image('3'))], ['ready', 'ready', 'holds'])
+  assert.deepEqual([await answer('refunds', image('1'), at + 1), await answer('refunds', image('2')), await answer('refunds', image('3')), await answer('payments', image('1'))], [undefined, undefined, undefined, undefined])
 })
 
 test('The scanner looked and could not sign: Pave asks once more after five minutes, and nobody has to stand in', async t => {

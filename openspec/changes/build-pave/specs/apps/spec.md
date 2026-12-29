@@ -28,26 +28,22 @@ Pave SHALL first check the name (at most 20 characters, no `product-` in front, 
 - **WHEN** Leila types `pave app create product-api-loyalty --type api`
 - **THEN** exit 3: "An app has a name without product- in front. Take loyalty: its repository gets product- and the type by itself", and nothing is made
 
-### Requirement: An app keeps its name when its repository gets another one
-An app SHALL have one name, `refunds`, in its file, its addresses, its cells, its run records and every command. Only what GitHub makes is called like the repository. When that gets another name, versions, records and marks SHALL count on, and nobody is asked twice. For about a minute `company-org` says the new name and GitHub has only the old one: nothing SHALL end as failed because of that.
-
-#### Scenario: A new repository name while a release runs
-- **WHEN** Leila asked to release refunds v1.1.0, and its repository becomes `product-api-refunds` before Sofia says yes
-- **THEN** v1.1.0 goes live, with its tag and its page in `product-api-refunds`, and Sofia was asked once
-
-#### Scenario: Back to a version from before the new name
-- **WHEN** Chloe goes back to v1.0.0, which was built when the repository was called `refunds`
-- **THEN** every call is with the same image as then, and the list of versions tells how both went
+### Requirement: An app has one name everywhere
+An app SHALL have one name, `refunds`, in its file, its addresses, its cells, its run records and every command. Only what GitHub makes is called like the repository, `product-api-refunds`. Both names stay for good, and people may type either one.
 
 #### Scenario: Somebody types the name of the repository
 - **WHEN** Leila types `pave app status product-api-refunds`
 - **THEN** they read the status of refunds
 
 ### Requirement: One list says which repository belongs to which app
-Every part of Pave SHALL ask one list, made from `company-org/repositories.yaml`: which repository belongs to an app. When `company-org` has two lines for one app, whatever they look like, Pave guesses nothing: that app SHALL stand still until only one is left, and every other one goes on.
+Every part of Pave SHALL ask one list, made from `company-org/repositories.yaml`: which repository belongs to an app. When GitHub does not know a repository, Pave SHALL read that list once more before it believes it. When `company-org` has two lines for one app, whatever they look like, Pave guesses nothing: that app SHALL stand still until only one is left, and every other one goes on.
+
+#### Scenario: The line of a new app is some seconds old
+- **WHEN** Pave read the list a moment before the line of loyalty came into it, and then looks for loyalty at GitHub
+- **THEN** it reads the list once more and finds `product-api-loyalty`
 
 #### Scenario: Two lines for one app
-- **WHEN** `company-org` says `product-web-refunds` beside `refunds` or `product-api-refunds`, and both build an image
+- **WHEN** `company-org` says `product-web-refunds` beside `product-api-refunds`, and both build an image
 - **THEN** neither runs as refunds, whoever asks about refunds reads why, its name is still taken, and payments goes on as before
 
 ### Requirement: Existing code joins unchanged

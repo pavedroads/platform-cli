@@ -22,7 +22,6 @@ export const isMissing = (error: unknown): boolean => error instanceof Refused &
 const LONGEST = 20_000           // milliseconds for one answer
 const SHORT = 5_000              // for the first word of an answer, when somebody waits for it in front of a screen, or when GitHub did not answer just before
 const LARGEST = 32 * 1024 * 1024 // bytes of one answer
-const REMEMBERED = 10_000        // under which name a repository opened. An old name goes on working at GitHub, so this can be a little out of date
 const base64url = (data: unknown): string => Buffer.from(JSON.stringify(data)).toString('base64url')
 
 /** The key service: the transit engine of OpenBao. `pass` gives the pass of this program for it. */
@@ -65,13 +64,8 @@ export class GitHub {
   readonly told = new Map<string, { text: string; data: any }>()
   hours: Hour[] = []
   private kept = 0
-  /**
-   * Under which names GitHub may know a repository now, the likeliest first. Whoever uses this client says it, `newest` after one more look into `company-org`.
-   * The repository of an app gets another name once in its life, and `company-org` says it about a minute before GitHub does.
-   */
-  names: (repository: string, newest: boolean) => Promise<string[]> = async repository => [repository]
-  /** The name that opened a repository just now. For a few seconds it is asked for first. */
-  readonly opened = new Map<string, { name: string; until: number }>()
+  /** How GitHub calls a repository. Whoever uses this client says it, `newest` after one more look into `company-org`. */
+  nameOf: (repository: string, newest: boolean) => Promise<string> = async repository => repository
   installation: Promise<number> | undefined
   quietUntil = 0
   /** It let a question wait until we gave up. From then on one question at a time finds out whether it is back, and everybody else hears at once that it is silent. */
@@ -83,25 +77,14 @@ export class GitHub {
   /** One repository, with the rights of one step, by the name that we use for it. */
   with(repository: string, rights: Rights): Repository { return new Repository(this, repository, rights) }
 
-  /** Asks under one name of a repository after the other, until one is right. When none is, `company-org` may have a newer one. When that is not right either, the first no counts. */
-  async under<T>(repository: string, ask: (name: string) => Promise<T>, wrong: (error: any) => boolean = isMissing): Promise<T> {
-    const tried = new Set<string>()
-    let first: unknown
-    for (const newest of [false, true]) for (const name of await this.names(repository, newest)) {
-      if (tried.has(name)) continue
-      tried.add(name)
-      try { return await ask(name) } catch (error) { if (!wrong(error)) throw error; first ??= error }
-    }
-    throw first
-  }
-
-  /** A pass is made for a name, so the name that gets one is the right one. Whoever asks goes there under the same name. */
+  /** A pass is made for the name at GitHub, and whoever asks goes there under the same name. When GitHub has no such repository, the line of a new app may be some seconds old, so `company-org` is read once more. */
   async pass(repository: string, rights: Rights): Promise<Pass> {
-    const by = async (name: string): Promise<Pass> => ({ name, token: await this.token(name, rights) }), last = this.opened.get(repository)
-    if (last && last.until > Date.now()) try { return await by(last.name) } catch (error) { if (!isMissing(error)) throw error }
-    const pass = await this.under(repository, by)
-    this.opened.set(repository, { name: pass.name, until: Date.now() + REMEMBERED })
-    return pass
+    const name = await this.nameOf(repository, false)
+    try { return { name, token: await this.token(name, rights) } } catch (error) {
+      const newest = isMissing(error) ? await this.nameOf(repository, true) : name
+      if (newest === name) throw error
+      return { name: newest, token: await this.token(newest, rights) }
+    }
   }
 
   /** The token is kept until five minutes before its end. Two steps with the same rights share it. */
@@ -198,7 +181,7 @@ export class GitHub {
         throw this.wait()
       }
     }
-    // A repository that has another name by now: GitHub says where it is. `fetch` would make a question out of a change there, and a list that comes back looks like a yes.
+    // One of our own repositories has another name by now: GitHub says where it is. `fetch` would make a question out of a change there, and a list that comes back looks like a yes.
     const there = method !== 'GET' && !led && answer.status >= 301 && answer.status <= 308 ? answer.headers.get('location') : null
     if (there && new URL(there, url).origin === new URL(url).origin) { await answer.body?.cancel(); return this.send(method, new URL(there, url).href, headers, body, { led: true, rest }) }
     return answer
@@ -211,8 +194,8 @@ export class Repository {
   readonly rights: Rights
   constructor(github: GitHub, name: string, rights: Rights) { this.github = github; this.name = name; this.rights = rights }
 
-  /** How GitHub calls it now, for whoever reads about it and wants to go there. */
-  async called(): Promise<string> { return (await this.github.names(this.name, false))[0]! }
+  /** How GitHub calls it, for whoever reads about it and wants to go there. */
+  called(): Promise<string> { return this.github.nameOf(this.name, false) }
 
   private address(path: string, name: string): string {
     const { url, owner } = this.github.settings
@@ -242,7 +225,7 @@ export class Repository {
   delete(path: string): Promise<any> { return this.change('DELETE', path) }
 
   /** What GitHub says to a question. It says in one word that it is the same as before, and does not count that. Each token has marks of its own, so the rights stand in the name.
-   *  What hangs on an exact commit never changes, so nobody asks for it twice. All of it is kept under our own name, so it counts on when GitHub gets another one. */
+   *  What hangs on an exact commit never changes, so nobody asks for it twice. */
   private async known(path: string, accept = 'application/vnd.github+json'): Promise<Seen | undefined> {
     const name = `${JSON.stringify(Object.entries(this.rights).sort())} ${accept} ${this.name} ${path}`, had = this.github.seen.get(name)
     if (had && /\/git\/(commits|trees|blobs)\/[0-9a-f]{40}(\?|$)|\/contents\/[^?]*\?ref=[0-9a-f]{40}$/.test(path)) return had

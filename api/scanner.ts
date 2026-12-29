@@ -1,6 +1,6 @@
 // What the scanner wrote down in `security-scanning-results` beside its signed yes: a no, a look that was not possible, and what is open in an app.
 import { isRobot } from '@pavedroads/company-specs/words'
-import { isApp, namesOf, ownName } from './apps.ts'
+import { isApp, ownName } from './apps.ts'
 import type { Pave } from './pave.ts'
 import { list } from './rights.ts'
 
@@ -32,14 +32,12 @@ function block(text: string): any {
 const written = (all: any[]): any[] => all.filter(one => isRobot(one.user, 'security-scanning') && !one.pull_request)
 const results = (pave: Pave) => pave.github.with('security-scanning-results', { issues: 'read' })
 
-/** The scanner writes an app by its own name. Lines from before can still say a name of its repository, so we look for those too. */
-const namesIn = async (pave: Pave, app: string): Promise<string[]> => [...new Set([...namesOf(await pave.owned(), app), app])]
 /** The look was fine, and only the signature failed. Asking again after some minutes helps. */
 export const notSigned = (said: Said | undefined): boolean => said?.answer === 'not-looked' && said.why === 'not-signed'
-/** What it said last about this image, when that is newer than `since`. */
+/** What it said last about this image, when that is newer than `since`. The scanner writes an app by its own name. */
 export async function saidOf(pave: Pave, app: string, image: string, since = 0): Promise<Said | undefined> {
-  const { data } = await results(pave).news('/issues?state=open&labels=answers&per_page=10'), all: Record<string, Said> = block(written(data ?? []).at(-1)?.body ?? '') ?? {}
-  return (await namesIn(pave, app)).map(name => all[`${name}@${image.slice(7, 19)}`]).filter(said => said?.image === image && Date.parse(said.looked) >= since).sort((a, b) => (a!.looked < b!.looked ? 1 : -1))[0]
+  const { data } = await results(pave).news('/issues?state=open&labels=answers&per_page=10'), all: Record<string, Said> = block(written(data ?? []).at(-1)?.body ?? '') ?? {}, said = all[`${app}@${image.slice(7, 19)}`]
+  return said?.image === image && Date.parse(said.looked) >= since ? said : undefined
 }
 
 const last = new WeakMap<Pave, { at: number; all: Written[] }>()
@@ -62,7 +60,7 @@ function seenBy(one: Finding, mine: (place: string) => boolean): Finding | undef
 }
 /** What is open in this app, or in this one image of it, the most urgent first. */
 export async function findingsOf(pave: Pave, app: string, image?: string): Promise<Finding[]> {
-  const all = await allOpen(pave), names = await namesIn(pave, app), mine = (place: string) => names.some(name => (image ? place === `${name}@${image.slice(7, 19)}` : place.startsWith(`${name}@`)))
+  const all = await allOpen(pave), mine = (place: string) => (image ? place === `${app}@${image.slice(7, 19)}` : place.startsWith(`${app}@`))
   return byWeight(all.filter(isInImage).flatMap(one => seenBy(one, mine) ?? []))
 }
 

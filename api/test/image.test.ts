@@ -93,14 +93,12 @@ test('A workflow can ask only for what its run is: a fork, a branch, another bui
   }
 })
 
-// Up to v1.1.0 the repository of the shared build had another name, and what it signed then says so for good. That name goes when nothing in production was signed under it any more.
-const BEFORE = 'workflows'
-test('Who signed follows from the version of the shared build: both of its homes count, each for its own versions only', async t => {
+test('Only the shared build signs, in the version that the run says: another repository, another file and another version do not count', async t => {
   const w = await world(t)
   withRefunds(w)
-  const { pave } = w.pave(), counts = async (home: string, build: string) => signedBuild(pave, 'refunds', { image: w.build('refunds', `v1.0.${++w.github.count}`, { signer: workflow(home, 'app.yml', build) }).image, build }, 'main').then(() => true, () => false)
-  assert.deepEqual([await counts(BEFORE, 'v1.1.0'), await counts('platform-workflows', 'v1.3.0')], [true, true])
-  assert.deepEqual([await counts(BEFORE, 'v1.3.0'), await counts('platform-workflows', 'v1.1.0')], [false, false])
+  const { pave } = w.pave(), counts = async (signer: string) => signedBuild(pave, 'refunds', { image: w.build('refunds', `v1.0.${++w.github.count}`, { signer }).image, build: 'v1.3.0' }, 'main').then(() => true, () => false)
+  assert.equal(await counts(workflow('platform-workflows', 'app.yml', 'v1.3.0')), true)
+  for (const signer of [workflow('platform-clusters', 'app.yml', 'v1.3.0'), workflow('platform-workflows', 'tool.yml', 'v1.3.0'), workflow('platform-workflows', 'app.yml', 'v1.4.0')]) assert.equal(await counts(signer), false, signer)
 })
 
 test('A proof is missing: no file is written, and the record names it', async t => {

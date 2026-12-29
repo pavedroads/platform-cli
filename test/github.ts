@@ -25,7 +25,7 @@ const sha1 = (text: string) => createHash('sha1').update(text).digest('hex')
 
 export class StandInGitHub {
   readonly repos = new Map<string, Repo>()
-  /** Names of before, and the repository that each one leads to. */
+  /** What a repository of ours was called before it got another name, and where that leads. */
   readonly names = new Map<string, Repo>()
   readonly apps = new Map<number, App>()
   readonly tokens = new Map<string, Given>()
@@ -67,7 +67,7 @@ export class StandInGitHub {
     this.commit(name, files, message)
     return repo
   }
-  /** It gets another name, and everything in it goes along. The old name leads on. Images stay where they are, because a package has a name of its own. */
+  /** One of our own repositories gets another name, and everything in it goes along. The name before leads on. */
   rename(name: string, to: string): Repo {
     const repo = this.repo(name)
     this.repos.delete(name); this.repos.set(to, repo); this.names.set(name, repo); this.names.delete(to)
@@ -77,8 +77,7 @@ export class StandInGitHub {
     return repo
   }
 
-  /** Under its name of now, or under one that it had before: a test means the same repository. Over HTTP only the name of now opens it. */
-  repo(name: string): Repo { return this.repos.get(name) ?? this.names.get(name) ?? (() => { throw new Error(`the stand-in has no repository ${name}`) })() }
+  repo(name: string): Repo { return this.repos.get(name) ?? (() => { throw new Error(`the stand-in has no repository ${name}`) })() }
   main(name: string): Commit { const repo = this.repo(name); return repo.commits.get(repo.refs.get('heads/main')!)! }
   file(name: string, path: string, branch = 'main'): string | undefined { const repo = this.repo(name); return repo.commits.get(repo.refs.get(`heads/${branch}`) ?? '')?.tree.get(path) }
 

@@ -1,6 +1,6 @@
 // A merged change reaches staging by itself: proofs, development, healthy, staging, healthy, and then the scanner looks.
 import { request as httpRequest } from 'node:http'
-import { buildHome } from '@pavedroads/company-specs/words'
+import { sharedBuild } from '@pavedroads/company-specs/words'
 import { parse } from 'yaml'
 import { placeOf } from '../cells/cells.ts'
 import { bring, close } from './changes.ts'
@@ -39,25 +39,18 @@ export async function versions(pave: Pave, app: string): Promise<Draft[]> {
   })
 }
 
-/** Nothing lies under this name: no such image, or a name that GitHub's store does not know at all. */
-const notThere = (error: any): boolean => error?.status === 404 || /^no token for \S+: 40[134]$/.test(error?.message ?? '')
-/** An image lies at GitHub under the name that its repository had when it was built. So Pave looks under the name of now, and then under the one before. */
-const whereItLies = <T>(pave: Pave, app: string, ask: (repository: string) => Promise<T>, seconds?: number): Promise<T> => pave.github.under(app, name => registry(() => ask(`pavedroads/${name}`), seconds), notThere)
-
-/** GitHub's number of the repository of an app. It stays when the name changes, and no other repository ever gets it. */
+/** GitHub's number of the repository of an app. No other repository ever gets it, not even one with the same name. */
 async function numberOf(pave: Pave, app: string): Promise<string> {
   const { id } = await pave.github.with(app, { contents: 'read' }).get('') ?? {}
   if (!id) throw new Silent(`GitHub does not say which repository belongs to ${app}`)
   return String(id)
 }
 
-/**
- * `gh` and the registry say whether our shared build made this image, from this branch of this app. Its record names the repository of the app, as it is called now or as it was called before, and no other one.
- * It has the number of that repository too: once `payments` is called `product-api-payments`, somebody could make a new one that is called `payments`.
- */
+/** `gh` and the registry say whether our shared build made this image, from this branch of this app. Its record has to name the repository of the app, and GitHub's number of it: somebody else may have had the name for a while. */
 export async function signedBuild(pave: Pave, app: string, { image, build }: Pick<Built, 'image' | 'build'>, branch: string): Promise<{ commit: string }> {
-  const beside = await whereItLies(pave, app, repository => besideImage(pave.registry, repository, image)), number = await numberOf(pave, app), signers = [workflow(buildHome(build), 'app.yml', build)]
-  const signed = (type: string) => pave.github.under(app, repository => pave.proofs(beside.image, beside.bundles, { type, signers, repository, number, branch }), error => error.status === 422)
+  // The number first: that question reads the list once more when the app is new, and the store of images can't do so.
+  const number = await numberOf(pave, app), repository = await pave.github.nameOf(app, false), beside = await registry(() => besideImage(pave.registry, `pavedroads/${repository}`, image))
+  const signed = (type: string) => pave.proofs(beside.image, beside.bundles, { type, signers: [workflow(sharedBuild, 'app.yml', build)], repository, number, branch })
   const { commit } = await signed(BUILD_RECORD)
   await signed(PARTS_LIST)
   return { commit }
@@ -78,7 +71,7 @@ const until = (bundle: any): string => { try { return (bundle.predicate ?? JSON.
 export async function lastReady(pave: Pave, app: string, image: string): Promise<Ready | undefined> {
   const said = await pave.github.with('security-scanning', { attestations: 'read' }).get(`/attestations/${image}?per_page=100&predicate_type=${encodeURIComponent(READY)}`), bundles = (said?.attestations ?? []).map((one: any) => one.bundle).filter(Boolean)
   if (bundles.length === 0) return undefined
-  const what = await whereItLies(pave, app, repository => pave.registry.document(repository, image), 10)
+  const repository = await pave.github.nameOf(app, false), what = await registry(() => pave.registry.document(`pavedroads/${repository}`, image), 10)
   for (const bundle of bundles.sort((a: any, b: any) => (until(a) < until(b) ? 1 : -1))) {
     try {
       const { predicate } = await pave.proofs(what, [bundle], { type: READY, signers: [workflow('security-scanning', 'look.yml', 'main')], repository: 'security-scanning', branch: 'main' })

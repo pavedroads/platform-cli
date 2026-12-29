@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, open, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { buildHome, isRobot, tools } from '@pavedroads/company-specs/words'
+import { isRobot, sharedBuild, tools } from '@pavedroads/company-specs/words'
 import { parse } from 'yaml'
 import { alarm } from './clock.ts'
 import { Refused, Silent } from './github.ts'
@@ -110,7 +110,7 @@ export async function whatStands(pave: Pave, tool: string, record: string, { ver
   const images = [...draft.body.matchAll(/^Image: ghcr\.io\/pavedroads\/([a-z0-9-]+)@(sha256:[0-9a-f]{64})\s*$/gm)].map(([, name, digest]) => ({ name: name!, digest: digest! })), assets: { id: number; name: string }[] = (await repo.get(`/releases/${id}`))?.assets ?? [], files: Thing[] = []
   for (const [what, have, want] of [['images', images, wanted.images], ['files', assets, wanted.files]] as const) if (names(have) !== names(want.map(name => ({ name })))) throw no(`The draft ${version} has other ${what} than tool.yaml: ${names(have)}, not ${names(want.map(name => ({ name })))}`)
 
-  const by = { signers: [workflow(buildHome(said.build), 'tool.yml', said.build)], repository: tool, branch: 'main' }
+  const by = { signers: [workflow(sharedBuild, 'tool.yml', said.build)], repository: tool, branch: 'main' }
   const signed = async (name: string, look: () => Promise<{ commit: string }>) => {
     try { if ((await look()).commit !== commit) throw no(`${name} was built from another commit than ${version}`) } catch (error: any) { throw error instanceof End || error.status !== 422 ? error : no(`${name} misses a signature that counts. ${error.message}`) }
   }

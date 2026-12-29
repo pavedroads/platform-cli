@@ -9,7 +9,7 @@ import { partsOf } from '../goals.ts'
 import { StandInStore, ago } from './figures-store.ts'
 import { appFile, world } from './world.ts'
 
-const MINUTE = 60_000, DAY = 1440, IMAGE = `ghcr.io/pavedroads/refunds@sha256:${'a'.repeat(64)}`, VERSIONS = { api: '3.1.0', worker: '2.0.4', job: '1.3.0', database: '1.6.2', topic: '1.2.0' }
+const MINUTE = 60_000, DAY = 1440, IMAGE = `ghcr.io/pavedroads/product-api-refunds@sha256:${'a'.repeat(64)}`, VERSIONS = { api: '3.1.0', worker: '2.0.4', job: '1.3.0', database: '1.6.2', topic: '1.2.0' }
 const MORE = '    settings: {REFUND_WINDOW_DAYS: 90}\n  sender:\n    type: worker\n    uses: [refund-asked]\n    objectives: {within: 5 minutes}\n  tidy:\n    type: job\n    schedule: 0 3 * * *\nresources:\n  db: {type: database, purpose: Refunds and their state}\n  refund-asked: {type: topic, purpose: A refund that waits for the bank}\n'
 
 /** refunds runs in this place, and the store of figures is there. */
